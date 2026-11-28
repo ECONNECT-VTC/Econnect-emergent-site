@@ -59,9 +59,9 @@ const DriverEarnings = () => {
             <p className="break-words font-medium">{row.pickup_address} → {row.dropoff_address}</p>
             <p className="mt-2 text-sm text-[#A1A1AA]">{row.pickup_date} {row.pickup_time}</p>
             <div className="mt-4 grid grid-cols-1 gap-2 text-sm">
-              <p><span className="text-[#A1A1AA]">Prix TTC :</span> {formatAmount(row.price_ttc)}</p>
-              <p><span className="text-[#A1A1AA]">Commission :</span> {formatAmount(row.commission_ttc)}</p>
-              <p className="font-semibold text-green-400"><span className="text-[#A1A1AA]">Mon gain :</span> {formatAmount(row.driver_earning)}</p>
+              <p><span className="text-[#A1A1AA]">{dt('totalTtc')} :</span> {formatAmount(row.price_ttc)}</p>
+              <p><span className="text-[#A1A1AA]">{dt('commission')} :</span> {formatAmount(row.commission_ttc)}</p>
+              <p className="font-semibold text-green-400"><span className="text-[#A1A1AA]">{dt('gain')} :</span> {formatAmount(row.driver_earning)}</p>
             </div>
           </div>
         ))}
@@ -69,7 +69,7 @@ const DriverEarnings = () => {
           <div className="rounded-xl border border-white/10 bg-[#141414] px-4 py-8 text-center text-[#A1A1AA]">{dt('noEarnings')}</div>
         )}
         {loading && (
-          <div className="rounded-xl border border-white/10 bg-[#141414] px-4 py-8 text-center text-[#A1A1AA]">Chargement...</div>
+          <div className="rounded-xl border border-white/10 bg-[#141414] px-4 py-8 text-center text-[#A1A1AA]">{dt('loading')}</div>
         )}
       </div>
 
@@ -96,12 +96,12 @@ const DriverEarnings = () => {
             ))}
             {!loading && rows.length === 0 && (
               <tr>
-                <td colSpan={5} className="py-8 text-center text-[#A1A1AA]">Aucun gain disponible</td>
+                <td colSpan={5} className="py-8 text-center text-[#A1A1AA]">{dt('noEarnings')}</td>
               </tr>
             )}
             {loading && (
               <tr>
-                <td colSpan={5} className="py-8 text-center text-[#A1A1AA]">Chargement...</td>
+                <td colSpan={5} className="py-8 text-center text-[#A1A1AA]">{dt('loading')}</td>
               </tr>
             )}
           </tbody>

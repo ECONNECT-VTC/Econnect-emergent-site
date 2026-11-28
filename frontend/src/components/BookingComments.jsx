@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import axios from 'axios';
 import API_URL from '@/config';
+import { useLanguage } from '@/contexts/LanguageContext';
+import { translateDashboard } from '@/utils/dashboardTranslations';
 
-const roleLabel = (role) => role === 'admin' ? '🔑 Admin' : role === 'driver' ? '🚗 Chauffeur' : '👤 Client';
+const roleLabel = (role, dt) => role === 'admin' ? `🔑 ${dt('admin')}` : role === 'driver' ? `🚗 ${dt('driver')}` : `👤 ${dt('client')}`;
 const roleColor = (role) => role === 'admin' ? 'text-[#D4AF37]' : role === 'driver' ? 'text-blue-400' : 'text-green-400';
 
 const BookingComments = ({ bookingId }) => {
+  const { language } = useLanguage();
+  const dt = (key) => translateDashboard(language, key);
   const [comments, setComments] = useState([]);
   const [newComment, setNewComment] = useState('');
   const [loading, setLoading] = useState(false);
@@ -32,7 +36,7 @@ const BookingComments = ({ bookingId }) => {
       setNewComment('');
       await fetchComments();
     } catch (err) {
-      setError("Impossible d'envoyer le commentaire");
+      setError(dt('commentSendError'));
     } finally {
       setLoading(false);
     }
@@ -40,15 +44,15 @@ const BookingComments = ({ bookingId }) => {
 
   return (
     <div className="mt-4 pt-4 border-t border-white/10">
-      <h4 className="text-sm font-semibold text-[#A1A1AA] mb-3">💬 Commentaires</h4>
-      {comments.length === 0 ? <p className="text-xs text-[#A1A1AA] mb-3">Aucun commentaire</p> : (
+      <h4 className="text-sm font-semibold text-[#A1A1AA] mb-3">💬 {dt('comments')}</h4>
+      {comments.length === 0 ? <p className="text-xs text-[#A1A1AA] mb-3">{dt('noComments')}</p> : (
         <div className="space-y-2 mb-3 max-h-48 overflow-y-auto">
           {comments.map((c) => (
             <div key={c.id} className="bg-[#1E1E1E] rounded-lg p-3">
               <div className="flex items-center gap-2 mb-1">
-                <span className={`text-xs font-medium ${roleColor(c.author_role)}`}>{roleLabel(c.author_role)}</span>
+                <span className={`text-xs font-medium ${roleColor(c.author_role)}`}>{roleLabel(c.author_role, dt)}</span>
                 <span className="text-xs text-[#A1A1AA]">{c.author_name}</span>
-                <span className="text-xs text-[#525252] ml-auto">{new Date(c.created_at).toLocaleString('fr-FR')}</span>
+                <span className="text-xs text-[#525252] ml-auto">{new Date(c.created_at).toLocaleString(language)}</span>
               </div>
               <p className="text-sm text-white">{c.comment}</p>
             </div>
@@ -57,8 +61,8 @@ const BookingComments = ({ bookingId }) => {
       )}
       {error && <p className="text-xs text-red-400 mb-2">{error}</p>}
       <form onSubmit={handleSubmit} className="flex gap-2">
-        <input value={newComment} onChange={(e) => setNewComment(e.target.value)} placeholder="Ajouter un commentaire..." className="flex-1 bg-[#141414] border border-white/10 rounded px-3 py-2 text-sm text-white placeholder-[#A1A1AA]" />
-        <button type="submit" disabled={loading} className="px-4 py-2 rounded bg-[#D4AF37] text-[#0A0A0A] text-sm font-medium hover:bg-[#F0C74A] disabled:opacity-50">Envoyer</button>
+        <input value={newComment} onChange={(e) => setNewComment(e.target.value)} placeholder={dt('addComment')} className="flex-1 bg-[#141414] border border-white/10 rounded px-3 py-2 text-sm text-white placeholder-[#A1A1AA]" />
+        <button type="submit" disabled={loading} className="px-4 py-2 rounded bg-[#D4AF37] text-[#0A0A0A] text-sm font-medium hover:bg-[#F0C74A] disabled:opacity-50">{dt('send')}</button>
       </form>
     </div>
   );

@@ -14,7 +14,9 @@ import BillingAccountPanel from '@/components/BillingAccountPanel';
 import { WaitingTimer, RouteChangeNotice } from '@/components/BookingOperations';
 import { downloadClientInvoicePdf } from '@/utils/invoiceGenerator';
 import { getClientFacingDriverName } from '../../utils/driverDisplay';
-import { COURSE_STATUS_LABELS, COURSE_STATUS_STYLES, isStatusAtOrAfter, normalizeCourseStatus, statusEquals } from '../../utils/courseWorkflow';
+import { COURSE_STATUS_STYLES, isStatusAtOrAfter, normalizeCourseStatus, statusEquals } from '../../utils/courseWorkflow';
+import { useLanguage } from '@/contexts/LanguageContext';
+import { translateCourseStatus, translateDashboard } from '@/utils/dashboardTranslations';
 
 const parseError = (error) => {
   const detail = error?.response?.data?.detail;
@@ -28,6 +30,8 @@ const parseError = (error) => {
 
 const ClientBookings = () => {
   const { lang = 'fr' } = useParams();
+  const { language } = useLanguage();
+  const dt = (key) => translateDashboard(language, key);
   const [searchParams] = useSearchParams();
   const [bookings, setBookings] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -94,7 +98,7 @@ const ClientBookings = () => {
   const handleEditSubmit = async () => {
     if (!editingBooking) return;
     if (!editMap.valid) {
-      setError('Choisissez et géocodez les deux adresses avant d’enregistrer.');
+      setError(dt('geocodeRequired'));
       return;
     }
     setEditSubmitting(true);
@@ -130,10 +134,10 @@ const ClientBookings = () => {
 
   const getStatusBadge = (booking) => {
     if (isAwaitingPaymentBooking(booking)) {
-      return <span className="px-3 py-1 rounded-full text-xs font-medium bg-amber-500/20 text-amber-300">En attente de paiement</span>;
+      return <span className="px-3 py-1 rounded-full text-xs font-medium bg-amber-500/20 text-amber-300">{dt('awaitingPayment')}</span>;
     }
     const normalized = normalizeCourseStatus(booking?.status);
-    return <span className={`px-3 py-1 rounded-full text-xs font-medium ${COURSE_STATUS_STYLES[normalized] || 'bg-zinc-500/20 text-zinc-300'}`}>{COURSE_STATUS_LABELS[normalized] || normalized}</span>;
+    return <span className={`px-3 py-1 rounded-full text-xs font-medium ${COURSE_STATUS_STYLES[normalized] || 'bg-zinc-500/20 text-zinc-300'}`}>{translateCourseStatus(language, normalized)}</span>;
   };
 
   const getPaymentBadge = (paymentStatus) => {
@@ -144,10 +148,10 @@ const ClientBookings = () => {
       not_required: 'bg-zinc-500/20 text-zinc-300',
     };
     const labels = {
-      pending: 'Paiement en attente',
-      paid: 'Payée',
-      failed: 'Paiement échoué',
-      not_required: 'Sans paiement',
+      pending: dt('pendingPayment'),
+      paid: dt('paid'),
+      failed: dt('paymentFailed'),
+      not_required: dt('noPayment'),
     };
     if (!paymentStatus) return null;
     return <span className={`px-3 py-1 rounded-full text-xs font-medium ${styles[paymentStatus] || 'bg-zinc-500/20 text-zinc-300'}`}>{labels[paymentStatus] || paymentStatus}</span>;
@@ -161,23 +165,23 @@ const ClientBookings = () => {
         {['all', 'awaiting_payment', 'QUOTE_ACCEPTED', 'ASSIGNED', 'IN_PROGRESS', 'COMPLETED', 'cancellation_requested', 'cancelled'].map((s) => (
           <button key={s} onClick={() => setFilter(s)}
             className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${filter === s ? 'bg-[#D4AF37] text-[#0A0A0A]' : 'bg-[#1E1E1E] text-[#A1A1AA] hover:bg-white/10'}`}>
-            {s === 'all' ? 'Toutes' :
-              s === 'awaiting_payment' ? 'En attente paiement' :
-              s === 'QUOTE_ACCEPTED' ? 'Confirmées' :
-              s === 'ASSIGNED' ? 'Assignées' :
-              s === 'IN_PROGRESS' ? 'En cours' :
-              s === 'COMPLETED' ? 'Terminées' :
-              s === 'cancellation_requested' ? 'Annulation demandée' : 'Annulées'}
+            {s === 'all' ? dt('all') :
+              s === 'awaiting_payment' ? dt('pendingPayment') :
+              s === 'QUOTE_ACCEPTED' ? dt('confirmedPlural') :
+              s === 'ASSIGNED' ? dt('assigned') :
+              s === 'IN_PROGRESS' ? dt('inProgress') :
+              s === 'COMPLETED' ? dt('completed') :
+              s === 'cancellation_requested' ? dt('cancellationRequested') : dt('cancelledPlural')}
           </button>
         ))}
       </div>
 
       {loading ? (
-        <div className="text-center py-12 text-[#A1A1AA]">Chargement...</div>
+        <div className="text-center py-12 text-[#A1A1AA]">{dt('loading')}</div>
       ) : filteredBookings.length === 0 ? (
         <div className="glass rounded-xl p-12 text-center">
           <CalendarCheck size={48} className="text-[#A1A1AA] mx-auto mb-4" />
-          <p className="text-[#A1A1AA]">Aucune reservation trouvee</p>
+          <p className="text-[#A1A1AA]">{dt('noBookings')}</p>
         </div>
       ) : (
         <div className="space-y-4">
@@ -200,21 +204,21 @@ const ClientBookings = () => {
                   <div className="flex items-start gap-3">
                     <MapPin size={20} className="text-green-400 mt-1" />
                     <div>
-                      <p className="text-xs text-[#A1A1AA] uppercase">Depart</p>
+                      <p className="text-xs text-[#A1A1AA] uppercase">{dt('departure')}</p>
                       <p className="text-sm">{booking.pickup_address}</p>
                     </div>
                   </div>
                   <div className="flex items-start gap-3">
                     <MapPin size={20} className="text-red-400 mt-1" />
                     <div>
-                      <p className="text-xs text-[#A1A1AA] uppercase">Arrivee</p>
+                      <p className="text-xs text-[#A1A1AA] uppercase">{dt('arrival')}</p>
                       <p className="text-sm">{booking.dropoff_address}</p>
                     </div>
                   </div>
                 </div>
                 <PassengerSummary booking={booking} />
                 <div className="mt-4 pt-4 border-t border-white/10">
-                  <p className="text-sm"><span className="text-[#A1A1AA]">Chauffeur:</span> <span className="text-[#D4AF37]">{getClientFacingDriverName(booking)}</span></p>
+                  <p className="text-sm"><span className="text-[#A1A1AA]">{dt('driver')}:</span> <span className="text-[#D4AF37]">{getClientFacingDriverName(booking)}</span></p>
                 </div>
 
                 {(statusEquals(booking.status, 'DRAFT') || statusEquals(booking.status, 'ASSIGNED')) && (
@@ -222,7 +226,7 @@ const ClientBookings = () => {
                     onClick={() => { setSelectedBooking(booking); setCancellationReason(booking.cancellation_reason || ''); setDialogOpen(true); }}
                     className="mt-4 w-full bg-red-600 hover:bg-red-700"
                   >
-                    Demander annulation
+                    {dt('requestCancellation')}
                   </Button>
                 )}
 
@@ -234,7 +238,7 @@ const ClientBookings = () => {
                     variant="outline"
                     className="mt-2 w-full border-[#D4AF37] text-[#D4AF37] hover:bg-[#D4AF37]/10"
                   >
-                    ✏️ Modifier
+                    ✏️ {dt('edit')}
                   </Button>
                 )}
 
@@ -244,7 +248,7 @@ const ClientBookings = () => {
                     variant="outline"
                     className="mt-3 w-full border-green-500/50 text-green-400 hover:bg-green-500/10"
                   >
-                    <DownloadSimple size={16} className="mr-2" />Télécharger ma facture
+                    <DownloadSimple size={16} className="mr-2" />{dt('downloadInvoice')}
                   </Button>
                 )}
 
@@ -253,7 +257,7 @@ const ClientBookings = () => {
                     to={`/${lang}/client/bookings/${booking.id}`}
                     className="inline-flex items-center text-xs px-3 py-1.5 rounded border border-[#D4AF37] text-[#D4AF37] hover:bg-[#D4AF37]/10 transition-colors"
                   >
-                    🔍 Voir détail
+                    🔍 {dt('viewDetail')}
                   </Link>
                 </div>
                 <BookingComments bookingId={booking.id} />
@@ -266,12 +270,12 @@ const ClientBookings = () => {
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="bg-[#141414] border-white/10">
           <DialogHeader>
-            <DialogTitle className="text-[#D4AF37]">Demander annulation</DialogTitle>
+            <DialogTitle className="text-[#D4AF37]">{dt('requestCancellation')}</DialogTitle>
           </DialogHeader>
           <div className="space-y-4 py-4">
-            <p className="text-sm text-[#A1A1AA]">Course: {selectedBooking?.pickup_address} → {selectedBooking?.dropoff_address}</p>
+            <p className="text-sm text-[#A1A1AA]">{dt('trip')}: {selectedBooking?.pickup_address} → {selectedBooking?.dropoff_address}</p>
             <div>
-              <p className="text-sm text-[#A1A1AA] mb-2">Motif (optionnel)</p>
+              <p className="text-sm text-[#A1A1AA] mb-2">{dt('reasonOptional')}</p>
               <Input
                 value={cancellationReason}
                 onChange={(e) => setCancellationReason(e.target.value)}
@@ -279,7 +283,7 @@ const ClientBookings = () => {
                 placeholder="Ex: changement de plan"
               />
             </div>
-            <Button onClick={requestCancellation} className="w-full bg-[#D4AF37] hover:bg-[#F0C74A] text-[#0A0A0A]">Envoyer la demande</Button>
+            <Button onClick={requestCancellation} className="w-full bg-[#D4AF37] hover:bg-[#F0C74A] text-[#0A0A0A]">{dt('sendRequest')}</Button>
           </div>
         </DialogContent>
       </Dialog>
@@ -287,7 +291,7 @@ const ClientBookings = () => {
       <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
         <DialogContent className="bg-[#141414] border-white/10 max-w-lg max-h-[85vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle className="text-[#D4AF37]">Modifier la réservation</DialogTitle>
+            <DialogTitle className="text-[#D4AF37]">{dt('editBooking')}</DialogTitle>
           </DialogHeader>
           <div className="space-y-4 py-4">
             <p className="text-sm text-amber-200">Les adresses seront modifiées immédiatement et visibles au chauffeur. Le tarif initial reste inchangé ; l’administration étudiera tout supplément avant facturation. Prévenez aussi votre chauffeur pendant la course.</p>
@@ -296,21 +300,21 @@ const ClientBookings = () => {
               pickupReadOnly={editingBooking?.status === 'IN_PROGRESS' || Boolean(editingBooking?.waiting)} />
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <p className="text-sm text-[#A1A1AA] mb-2">Date</p>
+                <p className="text-sm text-[#A1A1AA] mb-2">{dt('date')}</p>
                 <Input disabled={editingBooking?.status === 'IN_PROGRESS' || Boolean(editingBooking?.waiting)} value={editForm.pickup_date || ''} onChange={(e) => setEditForm({ ...editForm, pickup_date: e.target.value })} className="bg-[#1E1E1E] border-white/10" placeholder="dd/MM/yyyy" />
               </div>
               <div>
-                <p className="text-sm text-[#A1A1AA] mb-2">Heure</p>
+                <p className="text-sm text-[#A1A1AA] mb-2">{dt('time')}</p>
                 <Input disabled={editingBooking?.status === 'IN_PROGRESS' || Boolean(editingBooking?.waiting)} value={editForm.pickup_time || ''} onChange={(e) => setEditForm({ ...editForm, pickup_time: e.target.value })} className="bg-[#1E1E1E] border-white/10" placeholder="HH:MM" />
               </div>
             </div>
             <div>
-              <p className="text-sm text-[#A1A1AA] mb-2">Notes</p>
+              <p className="text-sm text-[#A1A1AA] mb-2">{dt('notes')}</p>
               <Input value={editForm.notes || ''} onChange={(e) => setEditForm({ ...editForm, notes: e.target.value })} className="bg-[#1E1E1E] border-white/10" />
             </div>
             {error && <p className="text-sm text-red-400">{error}</p>}
             <Button onClick={handleEditSubmit} disabled={editSubmitting || !editMap.valid} className="w-full bg-[#D4AF37] hover:bg-[#F0C74A] text-[#0A0A0A]">
-              {editSubmitting ? 'Enregistrement...' : 'Enregistrer les modifications'}
+              {editSubmitting ? dt('saving') : dt('saveChanges')}
             </Button>
           </div>
         </DialogContent>
