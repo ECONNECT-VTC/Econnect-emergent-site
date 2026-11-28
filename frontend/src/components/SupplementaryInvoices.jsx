@@ -38,6 +38,11 @@ export default function SupplementaryInvoices({ bookingId, revision, hasLines, d
         throw new Error('Réponse de facturation invalide.');
       }
       setData({ ...invoices.data, capabilities: capabilities.data });
+      const billingClient = invoices.data?.billing_client;
+      if (billingClient && typeof billingClient === 'object') {
+        if (typeof billingClient.name === 'string') setName((current) => current || billingClient.name);
+        if (typeof billingClient.address === 'string') setAddress((current) => current || billingClient.address);
+      }
     } catch (err) {
       setData(null);
       setError(parseApiError(err, 'Impossible de charger les factures complémentaires.'));

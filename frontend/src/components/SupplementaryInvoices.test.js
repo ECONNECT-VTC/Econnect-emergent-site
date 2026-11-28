@@ -65,6 +65,13 @@ describe('supplementary invoices', () => {
     expect(axios.post).not.toHaveBeenCalled();
   });
 
+  it('prefills client billing details from the archived initial invoice', async () => {
+    state.billing_client = { name: 'Mamadou Bella BAH', address: '12 rue de Paris, 75001 Paris' };
+    await render();
+    expect(field('Nom de facturation').value).toBe('Mamadou Bella BAH');
+    expect(field('Adresse de facturation').value).toBe('12 rue de Paris, 75001 Paris');
+  });
+
   it('requires saved synchronized lines before issuance', async () => {
     await render({ dirty: true });
     expect(button('Émettre la facture complémentaire').disabled).toBe(true);

@@ -6318,8 +6318,28 @@ async def require_supplementary_booking(booking_id: str) -> dict:
 @api_router.get("/admin/bookings/{booking_id}/supplementary-invoices")
 async def get_admin_supplementary_invoices(booking_id: str, request: Request):
     await require_admin(request)
-    await require_supplementary_booking(booking_id)
-    return await SupplementaryLedger(db.charge_drafts).state(booking_id)
+    booking = await require_supplementary_booking(booking_id)
+    state = await SupplementaryLedger(db.charge_drafts).state(booking_id)
+    original = await db.invoices.find_one(
+        {"booking_id": booking_id, "type": "invoice"},
+        {"_id": 0, "client_name": 1, "client": 1, "charge_snapshot.client": 1},
+    )
+    archived_client = (
+        ((original or {}).get("charge_snapshot") or {}).get("client")
+        or (original or {}).get("client")
+        or {}
+    )
+    state["billing_client"] = {
+        "name": archived_client.get("name") or (original or {}).get("client_name") or booking.get("client_name") or "",
+        "address": (
+            archived_client.get("address")
+            or booking.get("client_billing_address")
+            or booking.get("billing_address")
+            or booking.get("client_address")
+            or ""
+        ),
+    }
+    return state
 
 
 @api_router.post("/admin/bookings/{booking_id}/supplementary-invoices")
