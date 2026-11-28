@@ -122,6 +122,23 @@ class TestSupplementaryAPI(unittest.TestCase):
         self.assertNotIn("commission_override", args)
         self.assertNotIn("original_number", args)
 
+    def test_supplementary_state_reuses_archived_initial_invoice_client(self):
+        self.collection.docs["booking"] = {
+            "_id": "booking", "revision": 1, "lines": [], "issued": [],
+            "updated_at": None, "updated_by": "admin",
+        }
+        self.database.invoices.find_one.return_value = {
+            "client_name": "Ancien nom",
+            "charge_snapshot": {
+                "client": {"name": "Mamadou Bella BAH", "address": "12 rue de Paris, 75001 Paris"},
+            },
+        }
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["billing_client"], {
+            "name": "Mamadou Bella BAH",
+            "address": "12 rue de Paris, 75001 Paris",
+        })
     def test_partner_identity_cannot_fall_back_to_operator_details(self):
         self.bookings.find_one.return_value = {"id": "booking", "driver_id": "driver"}
         with patch.object(server, "get_document_driver_profile", AsyncMock(return_value={
