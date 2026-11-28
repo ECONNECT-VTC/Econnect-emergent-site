@@ -37,7 +37,7 @@ const DriverInvoiceSection = () => {
     <div className="bg-[#0A0A0A] text-white min-h-full">
       <div className="mb-6 rounded-xl border border-[#D4AF37]/30 bg-[#141414] p-5">
         <LogoDisplay className="h-[76px] w-auto sm:h-[96px]" priority />
-        <p className="text-[#A1A1AA] text-sm mt-2">Section Chauffeur — Gestion de vos documents de course</p>
+        <p className="text-[#A1A1AA] text-sm mt-2">{dt('driverDocumentsIntro')}</p>
       </div>
 
       {error && (
@@ -87,8 +87,8 @@ const DriverInvoiceSection = () => {
             <div className="mt-4 space-y-2 text-sm">
               <p className="break-words text-[#A1A1AA]">{inv.pickup_address}</p>
               <p className="break-words">→ {inv.dropoff_address}</p>
-              <p><span className="text-[#A1A1AA]">Montant TTC :</span> <span className="font-mono">{formatCurrency(inv.price_ttc)}</span></p>
-              <p><span className="text-[#A1A1AA]">Mon gain :</span> <span className="font-mono font-semibold text-green-400">{formatCurrency(inv.driver_earning)}</span></p>
+              <p><span className="text-[#A1A1AA]">{dt('totalTtc')} :</span> <span className="font-mono">{formatCurrency(inv.price_ttc)}</span></p>
+              <p><span className="text-[#A1A1AA]">{dt('gain')} :</span> <span className="font-mono font-semibold text-green-400">{formatCurrency(inv.driver_earning)}</span></p>
             </div>
             <div className="mt-4 flex flex-col gap-2">
               {DRIVER_DOCS.map((doc) => (
@@ -106,10 +106,10 @@ const DriverInvoiceSection = () => {
           </div>
         ))}
         {!loading && filtered.length === 0 && (
-          <div className="rounded-xl border border-white/10 bg-[#141414] px-4 py-8 text-center text-[#A1A1AA]">Aucune course disponible</div>
+          <div className="rounded-xl border border-white/10 bg-[#141414] px-4 py-8 text-center text-[#A1A1AA]">{dt('noCourses')}</div>
         )}
         {loading && (
-          <div className="rounded-xl border border-white/10 bg-[#141414] px-4 py-8 text-center text-[#A1A1AA]">Chargement…</div>
+          <div className="rounded-xl border border-white/10 bg-[#141414] px-4 py-8 text-center text-[#A1A1AA]">{dt('loading')}</div>
         )}
       </div>
 
@@ -122,9 +122,9 @@ const DriverInvoiceSection = () => {
               <th>{dt('client')}</th>
               <th>{dt('trip')}</th>
               <th>{dt('date')}</th>
-              <th>Montant course TTC</th>
-              <th>Mon gain (HT)</th>
-              <th>Documents</th>
+              <th>{dt('totalTtc')}</th>
+              <th>{dt('gain')}</th>
+              <th>{dt('documents')}</th>
             </tr>
           </thead>
           <tbody>
@@ -146,7 +146,7 @@ const DriverInvoiceSection = () => {
                     onClick={() => setOpenId(openId === inv.booking_id ? null : inv.booking_id)}
                     className="px-3 py-1.5 rounded bg-[#D4AF37] text-[#0A0A0A] text-xs font-semibold hover:bg-[#F0C74A] flex items-center gap-1 whitespace-nowrap"
                   >
-                    📂 Consulter les documents {openId === inv.booking_id ? '▲' : '▾'}
+                    📂 {dt('viewDocuments')} {openId === inv.booking_id ? '▲' : '▾'}
                   </button>
                   {openId === inv.booking_id && (
                     <div className="absolute right-0 top-full mt-1 z-50 w-52 rounded-lg border border-white/10 bg-[#1E1E1E] py-1 shadow-xl">
@@ -168,12 +168,12 @@ const DriverInvoiceSection = () => {
             ))}
             {!loading && filtered.length === 0 && (
               <tr>
-                <td colSpan={7} className="py-8 text-center text-[#A1A1AA]">Aucune course disponible</td>
+                <td colSpan={7} className="py-8 text-center text-[#A1A1AA]">{dt('noCourses')}</td>
               </tr>
             )}
             {loading && (
               <tr>
-                <td colSpan={7} className="py-8 text-center text-[#A1A1AA]">Chargement…</td>
+                <td colSpan={7} className="py-8 text-center text-[#A1A1AA]">{dt('loading')}</td>
               </tr>
             )}
           </tbody>

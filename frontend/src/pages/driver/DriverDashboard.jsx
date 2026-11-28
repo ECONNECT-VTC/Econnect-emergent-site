@@ -11,9 +11,9 @@ import API_URL from '@/config';
 import BookingComments from '@/components/BookingComments';
 import { ArriveButton, WaitingTimer, RouteChangeNotice } from '@/components/BookingOperations';
 import { downloadDriverDocPdf } from '@/utils/invoiceGenerator';
-import { COURSE_STATUS_LABELS, COURSE_STATUS_STYLES, normalizeCourseStatus, statusEquals } from '../../utils/courseWorkflow';
+import { COURSE_STATUS_STYLES, normalizeCourseStatus, statusEquals } from '../../utils/courseWorkflow';
 import { useLanguage } from '@/contexts/LanguageContext';
-import { translateDashboard } from '@/utils/dashboardTranslations';
+import { translateCourseStatus, translateDashboard } from '@/utils/dashboardTranslations';
 
 const parseError = (error) => {
   const detail = error?.response?.data?.detail;
@@ -109,7 +109,7 @@ const DriverDashboard = () => {
     const normalized = normalizeCourseStatus(status);
     return (
       <span className={`px-3 py-1 rounded-full text-xs font-medium ${COURSE_STATUS_STYLES[normalized] || 'bg-gray-500/20'}`}>
-        {COURSE_STATUS_LABELS[normalized] || normalized}
+        {translateCourseStatus(language, normalized)}
       </span>
     );
   };
@@ -178,11 +178,11 @@ const DriverDashboard = () => {
       </div>
 
       {loading ? (
-        <div className="text-center py-12 text-[#A1A1AA]">Chargement...</div>
+        <div className="text-center py-12 text-[#A1A1AA]">{dt('loading')}</div>
       ) : filteredBookings.length === 0 ? (
         <div className="glass rounded-xl p-12 text-center">
           <CarSimple size={48} className="text-[#A1A1AA] mx-auto mb-4" />
-          <p className="text-[#A1A1AA]">Aucune course</p>
+          <p className="text-[#A1A1AA]">{dt('noCourses')}</p>
         </div>
       ) : (
         <div className="space-y-4" data-testid="driver-bookings">
@@ -196,7 +196,7 @@ const DriverDashboard = () => {
                 {getStatusBadge(booking.status)}
               </div>
               <div className="bg-[#1E1E1E] rounded-lg p-4 mb-4">
-                <p className="text-xs text-[#A1A1AA] uppercase mb-2">Client</p>
+                <p className="text-xs text-[#A1A1AA] uppercase mb-2">{dt('client')}</p>
                 <div className="flex items-center gap-3">
                   <User size={20} className="text-[#D4AF37]" />
                   <span>{booking.client_name}</span>
@@ -214,14 +214,14 @@ const DriverDashboard = () => {
                 <div className="flex items-start gap-3">
                   <MapPin size={20} className="text-green-400 mt-1" />
                   <div>
-                    <p className="text-xs text-[#A1A1AA]">Départ</p>
+                    <p className="text-xs text-[#A1A1AA]">{dt('departure')}</p>
                     <p className="text-sm">{booking.pickup_address}</p>
                   </div>
                 </div>
                 <div className="flex items-start gap-3">
                   <MapPin size={20} className="text-red-400 mt-1" />
                   <div>
-                    <p className="text-xs text-[#A1A1AA]">Arrivée</p>
+                    <p className="text-xs text-[#A1A1AA]">{dt('arrival')}</p>
                     <p className="text-sm">{booking.dropoff_address}</p>
                   </div>
                 </div>
@@ -245,7 +245,7 @@ const DriverDashboard = () => {
                   className="w-full bg-purple-600 hover:bg-purple-700 disabled:opacity-60"
                 >
                   <Play size={18} className="mr-2" />
-                  {actionLoadingId === booking.id ? 'Démarrage en cours...' : 'Démarrer la course'}
+                  {actionLoadingId === booking.id ? dt('starting') : dt('startTrip')}
                 </Button>
               )}
               {statusEquals(booking.status, 'ASSIGNED') && !booking.waiting && (
@@ -254,7 +254,7 @@ const DriverDashboard = () => {
                   variant="outline"
                   className="mt-2 w-full border-orange-500/50 text-orange-400 hover:bg-orange-500/10"
                 >
-                  Je ne peux plus assurer cette course
+                  {dt('cannotDrive')}
                 </Button>
               )}
               {statusEquals(booking.status, 'IN_PROGRESS') && (
@@ -264,7 +264,7 @@ const DriverDashboard = () => {
                   className="w-full bg-green-600 hover:bg-green-700 disabled:opacity-60"
                 >
                   <CheckCircle size={18} className="mr-2" />
-                  {actionLoadingId === booking.id ? 'Finalisation en cours...' : 'Terminer la course'}
+                  {actionLoadingId === booking.id ? dt('completing') : dt('completeTrip')}
                 </Button>
               )}
               {statusEquals(booking.status, 'COMPLETED') && (
@@ -274,14 +274,14 @@ const DriverDashboard = () => {
                     variant="outline"
                     className="border-green-500/50 text-green-400 hover:bg-green-500/10 text-xs"
                   >
-                    <DownloadSimple size={15} className="mr-1" />Facture
+                    <DownloadSimple size={15} className="mr-1" />{dt('invoice')}
                   </Button>
                   <Button
                     onClick={() => downloadDriverDocPdf(API_URL, booking.id, 'activity')}
                     variant="outline"
                     className="border-blue-500/50 text-blue-400 hover:bg-blue-500/10 text-xs"
                   >
-                    <DownloadSimple size={15} className="mr-1" />Relevé d'activité
+                    <DownloadSimple size={15} className="mr-1" />{dt('activityStatement')}
                   </Button>
                 </div>
               )}
@@ -290,7 +290,7 @@ const DriverDashboard = () => {
                 variant="outline"
                 className="mt-3 w-full border-[#D4AF37] text-[#D4AF37] hover:bg-[#D4AF37]/10"
               >
-                Télécharger bon de commande
+                {dt('downloadOrderForm')}
               </Button>
 
               <BookingComments bookingId={booking.id} />
@@ -298,7 +298,7 @@ const DriverDashboard = () => {
                 to={`/${lang}/driver/bookings/${booking.id}`}
                 className="mt-3 inline-flex items-center text-xs px-3 py-1.5 rounded border border-[#D4AF37] text-[#D4AF37] hover:bg-[#D4AF37]/10 transition-colors"
               >
-                🔍 Voir détail
+                🔍 {dt('viewDetail')}
               </Link>
             </div>
           ))}
@@ -308,32 +308,32 @@ const DriverDashboard = () => {
       <Dialog open={withdrawDialogOpen} onOpenChange={setWithdrawDialogOpen}>
         <DialogContent className="bg-[#141414] border-white/10">
           <DialogHeader>
-            <DialogTitle className="text-[#D4AF37]">Se retirer de la course</DialogTitle>
+            <DialogTitle className="text-[#D4AF37]">{dt('withdrawTitle')}</DialogTitle>
           </DialogHeader>
           <div className="space-y-4 py-4">
             <p className="text-sm text-[#FAFAFA]">
-              Cette course sera remise en pool et réassignée à un autre chauffeur disponible.
+              {dt('withdrawDescription')}
             </p>
             <p className="text-sm text-[#A1A1AA]">
-              Trajet: {bookingToWithdraw?.pickup_address} → {bookingToWithdraw?.dropoff_address}
+              {dt('trip')}: {bookingToWithdraw?.pickup_address} → {bookingToWithdraw?.dropoff_address}
             </p>
             <p className="text-sm text-[#A1A1AA]">
-              Date: {bookingToWithdraw?.pickup_date} à {bookingToWithdraw?.pickup_time}
+              {dt('date')}: {bookingToWithdraw?.pickup_date} à {bookingToWithdraw?.pickup_time}
             </p>
             <div>
-              <p className="text-sm text-[#A1A1AA] mb-2">Motif (optionnel)</p>
+              <p className="text-sm text-[#A1A1AA] mb-2">{dt('reasonOptional')}</p>
               <Input
                 value={withdrawReason}
                 onChange={(e) => setWithdrawReason(e.target.value)}
                 className="bg-[#1E1E1E] border-white/10"
-                placeholder="Ex: problème mécanique, indisponibilité imprévue"
+                placeholder={dt('withdrawPlaceholder')}
               />
             </div>
             <Button
               onClick={handleDriverWithdrawal}
               className="w-full bg-orange-600 hover:bg-orange-700 text-white"
             >
-              Confirmer le retrait
+              {dt('confirmWithdrawal')}
             </Button>
           </div>
         </DialogContent>

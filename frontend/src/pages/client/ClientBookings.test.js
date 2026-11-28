@@ -8,6 +8,9 @@ let mockEditMap;
 let mockPickupReadOnly;
 
 jest.mock('axios');
+jest.mock('@/contexts/LanguageContext', () => ({
+  useLanguage: () => ({ language: 'fr' }),
+}), { virtual: true });
 jest.mock('@/components/InteractiveMap', () => () => <div />);
 jest.mock('@/components/ReservationLocationFields', () => (props) => {
   mockEditMap = props.map;
