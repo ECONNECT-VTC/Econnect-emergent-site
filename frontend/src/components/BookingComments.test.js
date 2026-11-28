@@ -29,6 +29,8 @@ describe('premium booking comments', () => {
 
   it('uses one premium card with its title integrated and no empty-state duplicate', () => {
     expect(container.querySelectorAll('section')).toHaveLength(1);
+    expect(container.querySelector('.booking-comments-card')).not.toBeNull();
+    expect(container.querySelector('.booking-comment-input')).not.toBeNull();
     expect(container.textContent).toContain('Commentaires');
     expect(container.textContent).not.toContain('Aucun commentaire');
   });
