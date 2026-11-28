@@ -7,12 +7,28 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 jest.mock('axios');
 jest.mock('@/config', () => 'http://api.test', { virtual: true });
 jest.mock('./SupplementaryInvoices', () => () => null);
+jest.mock('@/components/ui/dialog', () => ({
+  Dialog: ({ open, children }) => open ? <div>{children}</div> : null,
+  DialogContent: ({ children }) => <div>{children}</div>,
+  DialogHeader: ({ children }) => <div>{children}</div>,
+  DialogTitle: ({ children }) => <h2>{children}</h2>,
+}), { virtual: true });
 
 describe('admin charge draft', () => {
   let container;
   let root;
   const button = (text) => [...container.querySelectorAll('button')].find((item) => item.textContent === text);
-  const field = (label) => [...container.querySelectorAll('label')].find((item) => item.textContent.startsWith(label)).querySelector('input');
+  const field = (label) => {
+    const selectors = {
+      'Libellé': '#fee-0-description',
+      'Quantité': '#fee-0-quantity',
+      'Prix unitaire': '#fee-0-price',
+      'Taux de TVA': '#fee-0-vat',
+    };
+    const key = Object.keys(selectors).find((candidate) => label.startsWith(candidate));
+    return key ? container.querySelector(selectors[key])
+      : [...container.querySelectorAll('label')].find((item) => item.textContent.startsWith(label))?.querySelector('input');
+  };
   const change = (input, value) => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);
     input.dispatchEvent(new Event('input', { bubbles: true }));
