@@ -3643,11 +3643,15 @@ async def _notify_admin_booking_alert(
     event: str,
     reason: Optional[str] = None,
     actor_name: Optional[str] = None,
-) -> None:
+) -> bool:
     try:
-        await send_admin_booking_alert(booking, event, reason=reason, actor_name=actor_name)
+        sent = await send_admin_booking_alert(booking, event, reason=reason, actor_name=actor_name)
+        if not sent:
+            logger.warning("Administrator booking alert was not sent for booking %s (%s)", booking.get("id"), event)
+        return sent
     except Exception:
         logger.exception("Failed to prepare administrator booking alert for %s", booking.get("id"))
+        return False
 
 
 async def claim_booking_email(booking_id: str, driver_id: str, flag: str, sent_value: Any):
@@ -5080,7 +5084,7 @@ async def create_booking(booking: BookingCreate, request: Request):
 
     await db.bookings.insert_one(booking_doc)
     booking_doc.pop("_id", None)
-    asyncio.create_task(_notify_admin_booking_alert(booking_doc, "new_booking"))
+    await _notify_admin_booking_alert(booking_doc, "new_booking")
     return BookingResponse(**booking_doc)
 
 
@@ -5151,7 +5155,7 @@ async def create_booking_checkout(booking: BookingCheckoutCreate, request: Reque
         {"id": booking_doc["id"]},
         {"$set": {"stripe_checkout_session_id": _stripe_value(session, "id")}}
     )
-    asyncio.create_task(_notify_admin_booking_alert(booking_doc, "new_booking"))
+    await _notify_admin_booking_alert(booking_doc, "new_booking")
 
     return BookingCheckoutResponse(
         booking_id=booking_doc["id"],
@@ -5383,13 +5387,11 @@ async def request_booking_cancellation(booking_id: str, payload: BookingCancelRe
     )
     if result.matched_count != 1:
         raise HTTPException(409, "La course a changé. Rechargez avant de réessayer.")
-    asyncio.create_task(
-        _notify_admin_booking_alert(
-            {**booking, "status": "cancellation_requested"},
-            "client_cancellation",
-            reason=payload.cancellation_reason,
-            actor_name=user.get("name") or user.get("email"),
-        )
+    await _notify_admin_booking_alert(
+        {**booking, "status": "cancellation_requested"},
+        "client_cancellation",
+        reason=payload.cancellation_reason,
+        actor_name=user.get("name") or user.get("email"),
     )
     return {"message": "Demande d'annulation envoyée"}
 
@@ -5553,10 +5555,10 @@ async def update_course_status(course_id: str, payload: BookingStatusUpdate, req
                 await notify_booking_completed(updated_booking)
             except Exception as exc:
                 logger.error("Failed to notify client for completed booking %s: %s", course_id, exc)
-            asyncio.create_task(_notify_admin_booking_alert(
+            await _notify_admin_booking_alert(
                 updated_booking, "booking_completed",
                 actor_name=user.get("name") or user.get("email"),
-            ))
+            )
 
     return CourseStatusUpdateResponse(message="Statut mis à jour", status=next_status)
 
@@ -5770,10 +5772,10 @@ async def update_booking_status_driver(booking_id: str, status_update: BookingSt
                 await notify_booking_completed(updated_booking)
             except Exception as exc:
                 logger.error("Failed to notify client for completed booking %s: %s", booking_id, exc)
-            asyncio.create_task(_notify_admin_booking_alert(
+            await _notify_admin_booking_alert(
                 updated_booking, "booking_completed",
                 actor_name=user.get("name") or user.get("email"),
-            ))
+            )
 
     return {"message": "Statut mis à jour", "status": next_status}
 
@@ -5979,10 +5981,10 @@ async def update_booking_status_admin(booking_id: str, status_update: BookingSta
                 await notify_booking_completed(updated_booking)
             except Exception as exc:
                 logger.error("Failed to notify client for completed booking %s: %s", booking_id, exc)
-            asyncio.create_task(_notify_admin_booking_alert(
+            await _notify_admin_booking_alert(
                 updated_booking, "booking_completed",
                 actor_name=admin.get("name") or admin.get("email"),
-            ))
+            )
 
     return {"message": "Statut mis à jour", "status": next_status}
 
@@ -6674,13 +6676,11 @@ async def handle_booking_cancellation(booking_id: str, payload: BookingCancellat
                 await send_cancellation_confirmation_to_driver(booking, payload.cancellation_reason if hasattr(payload, "cancellation_reason") else None)
             except Exception as exc:
                 logger.error(f"Failed to send driver cancellation email for booking {booking_id}: {exc}")
-        asyncio.create_task(
-            _notify_admin_booking_alert(
-                {**booking, "status": "cancelled"},
-                "cancellation_approved",
-                reason=payload.cancellation_reason if hasattr(payload, "cancellation_reason") else None,
-                actor_name=admin.get("name") or admin.get("email"),
-            )
+        await _notify_admin_booking_alert(
+            {**booking, "status": "cancelled"},
+            "cancellation_approved",
+            reason=payload.cancellation_reason if hasattr(payload, "cancellation_reason") else None,
+            actor_name=admin.get("name") or admin.get("email"),
         )
         return {"message": "Annulation approuvée", "status": "cancelled", "refund": refund_trace, "processed_by": admin.get("id")}
 
@@ -6763,13 +6763,11 @@ async def cancel_booking_admin(booking_id: str, payload: AdminCancellationReques
             await send_cancellation_confirmation_to_driver(booking, payload.cancellation_reason)
         except Exception as exc:
             logger.error(f"Failed to send driver cancellation email for booking {booking_id}: {exc}")
-    asyncio.create_task(
-        _notify_admin_booking_alert(
-            {**booking, "status": "cancelled", **update_data},
-            "admin_cancellation",
-            reason=payload.cancellation_reason,
-            actor_name=admin.get("name") or admin.get("email"),
-        )
+    await _notify_admin_booking_alert(
+        {**booking, "status": "cancelled", **update_data},
+        "admin_cancellation",
+        reason=payload.cancellation_reason,
+        actor_name=admin.get("name") or admin.get("email"),
     )
 
     return {"message": "Course annulée par l'administration", "status": "cancelled", "refund": refund_trace}
@@ -6874,11 +6872,11 @@ async def admin_update_booking(booking_id: str, payload: dict, request: Request)
     updated_booking = await db.bookings.find_one({"id": booking_id}, {"_id": 0})
     enrich_booking_payment_tracking(updated_booking)
     if update_data:
-        asyncio.create_task(_notify_admin_booking_alert(
+        await _notify_admin_booking_alert(
             updated_booking, "booking_modified",
             reason=", ".join(key for key in update_data),
             actor_name=admin.get("name") or admin.get("email"),
-        ))
+        )
     return updated_booking
 
 @api_router.get("/admin/disposition-rates")
