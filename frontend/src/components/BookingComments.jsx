@@ -44,15 +44,15 @@ const BookingComments = ({ bookingId }) => {
   };
 
   return (
-    <section className="mt-5 overflow-hidden rounded-xl border border-[#D4AF37]/25 bg-gradient-to-br from-[#171717] to-[#0F0F0F] shadow-[0_12px_32px_rgba(0,0,0,0.18)]" aria-label={dt('comments')}>
-      <div className="flex items-center gap-2 border-b border-white/10 bg-white/[0.03] px-4 py-3">
+    <section className="booking-comments-card mt-5 overflow-hidden rounded-xl border border-[#D4AF37]/25 bg-gradient-to-br from-[#171717] to-[#0F0F0F] shadow-[0_12px_32px_rgba(0,0,0,0.18)]" aria-label={dt('comments')}>
+      <div className="booking-comments-header flex items-center gap-2 border-b border-white/10 bg-white/[0.03] px-4 py-3">
         <span aria-hidden="true" className="text-[#D4AF37]">✦</span>
         <h4 className="text-sm font-semibold tracking-wide text-[#F3D67A]">{dt('comments')}</h4>
       </div>
       {comments.length > 0 && (
         <div className="max-h-56 space-y-2 overflow-y-auto px-4 pt-4">
           {comments.map((c) => (
-            <div key={c.id} className="rounded-lg border border-white/10 bg-white/[0.035] p-3">
+            <div key={c.id} className="booking-comment rounded-lg border border-white/10 bg-white/[0.035] p-3">
               <div className="flex items-center gap-2 mb-1">
                 <span className={`text-xs font-medium ${roleColor(c.author_role)}`}>{roleLabel(c.author_role, dt)}</span>
                 <span className="text-xs text-[#A1A1AA]">{c.author_name}</span>
@@ -67,7 +67,7 @@ const BookingComments = ({ bookingId }) => {
       <form onSubmit={handleSubmit} className="flex flex-col gap-2 p-4 sm:flex-row">
         <input aria-label={dt('addComment')} value={newComment} onChange={(e) => setNewComment(e.target.value)}
           placeholder={dt('addComment')}
-          className="min-w-0 flex-1 rounded-lg border border-white/10 bg-[#0B0B0B] px-3 py-2.5 text-sm text-white outline-none transition placeholder:text-[#71717A] focus:border-[#D4AF37]/60 focus:ring-2 focus:ring-[#D4AF37]/10" />
+          className="booking-comment-input min-w-0 flex-1 rounded-lg border border-white/10 bg-[#0B0B0B] px-3 py-2.5 text-sm text-white outline-none transition placeholder:text-[#71717A] focus:border-[#D4AF37]/60 focus:ring-2 focus:ring-[#D4AF37]/10" />
         <button type="submit" disabled={loading || !newComment.trim()}
           className="rounded-lg bg-[#D4AF37] px-5 py-2.5 text-sm font-semibold text-[#0A0A0A] transition hover:bg-[#F0C74A] disabled:cursor-not-allowed disabled:opacity-50">
           {loading ? '…' : dt('send')}

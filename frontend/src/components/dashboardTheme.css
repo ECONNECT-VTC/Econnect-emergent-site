@@ -48,6 +48,25 @@ body[data-dashboard-theme="light"] :is(.text-blue-300, .text-blue-400, .text-blu
 body[data-dashboard-theme="light"] :is(.text-purple-300, .text-purple-400, .text-indigo-300, .text-indigo-400, .text-fuchsia-300, .text-fuchsia-400) { color: #633b8c; }
 body[data-dashboard-theme="light"] :is(.text-amber-300, .text-amber-400, .text-orange-300, .text-orange-400, .text-yellow-300, .text-yellow-400) { color: #805100; }
 body[data-dashboard-theme="light"] :is(button.bg-purple-600, button.bg-green-600, button.bg-emerald-600, button.bg-red-600, button.bg-blue-600) { color: #ffffff; }
+body[data-dashboard-theme="light"] .booking-comments-card {
+  background-color: #ffffff !important;
+  background-image: none !important;
+  border-color: #d2b76d;
+  box-shadow: 0 10px 28px rgba(50, 40, 20, 0.08);
+}
+body[data-dashboard-theme="light"] .booking-comments-header {
+  background-color: #fbf8ef;
+  border-color: #dfd6bd;
+}
+body[data-dashboard-theme="light"] .booking-comment {
+  background-color: #f8fafc;
+  border-color: #d7dee6;
+}
+body[data-dashboard-theme="light"] .booking-comment-input {
+  background-color: #ffffff;
+  border-color: #b9c3cf;
+  color: #172a38;
+}
 body[data-dashboard-theme="light"] input::placeholder,
 body[data-dashboard-theme="light"] textarea::placeholder { color: #64748b; opacity: 1; }
 body[data-dashboard-theme="light"] .leaflet-container { color-scheme: dark; }
