@@ -556,6 +556,8 @@ class TestTemplateSelectionForBusinessFlows(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Course annulée", driver_call.args[1])
         self.assertEqual(client_call.kwargs["template_key"], email_service.TEMPLATE_KEY_CANCELLATION)
         self.assertEqual(driver_call.kwargs["template_key"], email_service.TEMPLATE_KEY_CANCELLATION_DRIVER)
+        self.assertIn("course annulée", driver_call.args[2].lower())
+        self.assertNotIn("Votre paiement a été reçu", driver_call.args[2])
 
     async def test_driver_withdrawal_notifies_client_about_reassignment(self):
         booking = {

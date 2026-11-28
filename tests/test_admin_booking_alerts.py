@@ -105,6 +105,10 @@ class TestAdminBookingAlerts(unittest.IsolatedAsyncioTestCase):
             actor_name="Chauffeur",
         )
 
+    async def test_notification_wrapper_reports_delivery_failure_without_raising(self):
+        with patch.object(server, "send_admin_booking_alert", AsyncMock(return_value=False)):
+            self.assertFalse(await server._notify_admin_booking_alert({"id": "booking-1"}, "new_booking"))
+
 
 if __name__ == "__main__":
     unittest.main()
