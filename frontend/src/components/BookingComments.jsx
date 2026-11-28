@@ -28,11 +28,12 @@ const BookingComments = ({ bookingId }) => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!newComment.trim()) return;
+    const comment = newComment.trim();
+    if (!comment) return;
     setLoading(true);
     setError('');
     try {
-      await axios.post(`${API_URL}/api/bookings/${bookingId}/comments`, { comment: newComment }, { withCredentials: true });
+      await axios.post(`${API_URL}/api/bookings/${bookingId}/comments`, { comment }, { withCredentials: true });
       setNewComment('');
       await fetchComments();
     } catch (err) {
@@ -43,12 +44,15 @@ const BookingComments = ({ bookingId }) => {
   };
 
   return (
-    <div className="mt-4 pt-4 border-t border-white/10">
-      <h4 className="text-sm font-semibold text-[#A1A1AA] mb-3">💬 {dt('comments')}</h4>
-      {comments.length === 0 ? <p className="text-xs text-[#A1A1AA] mb-3">{dt('noComments')}</p> : (
-        <div className="space-y-2 mb-3 max-h-48 overflow-y-auto">
+    <section className="mt-5 overflow-hidden rounded-xl border border-[#D4AF37]/25 bg-gradient-to-br from-[#171717] to-[#0F0F0F] shadow-[0_12px_32px_rgba(0,0,0,0.18)]" aria-label={dt('comments')}>
+      <div className="flex items-center gap-2 border-b border-white/10 bg-white/[0.03] px-4 py-3">
+        <span aria-hidden="true" className="text-[#D4AF37]">✦</span>
+        <h4 className="text-sm font-semibold tracking-wide text-[#F3D67A]">{dt('comments')}</h4>
+      </div>
+      {comments.length > 0 && (
+        <div className="max-h-56 space-y-2 overflow-y-auto px-4 pt-4">
           {comments.map((c) => (
-            <div key={c.id} className="bg-[#1E1E1E] rounded-lg p-3">
+            <div key={c.id} className="rounded-lg border border-white/10 bg-white/[0.035] p-3">
               <div className="flex items-center gap-2 mb-1">
                 <span className={`text-xs font-medium ${roleColor(c.author_role)}`}>{roleLabel(c.author_role, dt)}</span>
                 <span className="text-xs text-[#A1A1AA]">{c.author_name}</span>
@@ -59,12 +63,17 @@ const BookingComments = ({ bookingId }) => {
           ))}
         </div>
       )}
-      {error && <p className="text-xs text-red-400 mb-2">{error}</p>}
-      <form onSubmit={handleSubmit} className="flex gap-2">
-        <input value={newComment} onChange={(e) => setNewComment(e.target.value)} placeholder={dt('addComment')} className="flex-1 bg-[#141414] border border-white/10 rounded px-3 py-2 text-sm text-white placeholder-[#A1A1AA]" />
-        <button type="submit" disabled={loading} className="px-4 py-2 rounded bg-[#D4AF37] text-[#0A0A0A] text-sm font-medium hover:bg-[#F0C74A] disabled:opacity-50">{dt('send')}</button>
+      {error && <p role="alert" className="px-4 pt-3 text-xs text-red-300">{error}</p>}
+      <form onSubmit={handleSubmit} className="flex flex-col gap-2 p-4 sm:flex-row">
+        <input aria-label={dt('addComment')} value={newComment} onChange={(e) => setNewComment(e.target.value)}
+          placeholder={dt('addComment')}
+          className="min-w-0 flex-1 rounded-lg border border-white/10 bg-[#0B0B0B] px-3 py-2.5 text-sm text-white outline-none transition placeholder:text-[#71717A] focus:border-[#D4AF37]/60 focus:ring-2 focus:ring-[#D4AF37]/10" />
+        <button type="submit" disabled={loading || !newComment.trim()}
+          className="rounded-lg bg-[#D4AF37] px-5 py-2.5 text-sm font-semibold text-[#0A0A0A] transition hover:bg-[#F0C74A] disabled:cursor-not-allowed disabled:opacity-50">
+          {loading ? '…' : dt('send')}
+        </button>
       </form>
-    </div>
+    </section>
   );
 };
 
