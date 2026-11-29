@@ -35,9 +35,9 @@ Configurer dans l’hébergeur (jamais dans Git) :
 
 Les alertes destinées à l'administration couvrent les nouvelles demandes, les
 modifications de course, les annulations client/chauffeur/admin et les courses
-terminées. Elles utilisent uniquement le SMTP configuré ci-dessous et ne
-consomment pas de courriels Brevo. Configurer dans l'environnement du backend
-(jamais dans Git) :
+terminées. Elles utilisent en priorité le SMTP configuré ci-dessous. Si
+celui-ci est absent ou en erreur, Brevo prend le relais afin d'éviter une
+perte silencieuse. Configurer dans l'environnement du backend (jamais dans Git) :
 
 - `SMTP_HOST`
 - `SMTP_PORT` (`465` pour SSL implicite Hostinger ; `587` pour STARTTLS)
@@ -48,8 +48,8 @@ consomment pas de courriels Brevo. Configurer dans l'environnement du backend
 
 L'adresse destinataire par défaut est `reservation@econnect-vtc.com`. Elle est
 modifiable dans **Administration → Commissions** et peut être remplacée par une
-adresse Gmail. Si SMTP est absent ou en erreur, l'alerte admin est journalisée comme non
-envoyée sans tenter d'envoi Brevo.
+adresse Gmail. Si SMTP puis Brevo échouent, l'alerte est journalisée comme non
+envoyée sans bloquer la création ou la modification de la course.
 
 Pour envoyer les emails de réservation depuis une adresse dédiée tout en conservant l’expéditeur par défaut pour les comptes :
 

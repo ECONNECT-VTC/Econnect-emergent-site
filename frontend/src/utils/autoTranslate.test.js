@@ -39,6 +39,31 @@ describe('automatic page translation', () => {
     stop();
   });
 
+  it('translates the full admin booking card and fee actions into Italian', () => {
+    document.body.innerHTML = `<section>
+      <h1>Réservations</h1><button>Actualiser les courses</button>
+      <span>Départ</span><span>Arrivee</span><span>Passagers : 1</span>
+      <span>Adultes : 1 · Enfants : 0 · Bébés : 0 · Rehausseurs : 0</span>
+      <span>Distance : 48.0 km · Prix estimé : 240,00 €</span>
+      <span>Reçu client: 35,00 €</span><span>Reste à payer: 240,00 €</span>
+      <button>Remplacer le chauffeur</button><button>Préparer des frais</button>
+      <button>Voir détail</button><button>Modifier</button>
+    </section>`;
+    const stop = startPageTranslation('it');
+    const text = document.body.textContent;
+    expect(text).toContain('Prenotazioni');
+    expect(text).toContain('Aggiorna le corse');
+    expect(text).toContain('Partenza');
+    expect(text).toContain('Passeggeri : 1');
+    expect(text).toContain('Prezzo stimato');
+    expect(text).toContain('Ricevuto dal cliente');
+    expect(text).toContain('Saldo da pagare');
+    expect(text).toContain('Sostituisci autista');
+    expect(text).toContain('Prepara costi aggiuntivi');
+    expect(text).not.toMatch(/Actualiser les courses|Reçu client|Reste à payer|Voir détail/);
+    stop();
+  });
+
   it.each([
     ['es', 'Reservas recientes', 'Ver todo', 'Viajes totales'],
     ['de', 'Letzte Buchungen', 'Alle anzeigen', 'Fahrten insgesamt'],
