@@ -65,6 +65,29 @@ describe('automatic page translation', () => {
   });
 
   it.each([
+    ['en', 'Bookings', 'Prepare fees', 'Received from client'],
+    ['es', 'Reservas', 'Preparar gastos', 'Recibido del cliente'],
+    ['de', 'Buchungen', 'Zusatzkosten vorbereiten', 'Vom Kunden erhalten'],
+    ['it', 'Prenotazioni', 'Prepara costi aggiuntivi', 'Ricevuto dal cliente'],
+    ['pt', 'Reservas', 'Preparar taxas', 'Recebido do cliente'],
+    ['nl', 'Boekingen', 'Kosten voorbereiden', 'Van klant ontvangen'],
+    ['ru', 'Бронирования', 'Подготовить сборы', 'Получено от клиента'],
+    ['pl', 'Rezerwacje', 'Przygotuj opłaty', 'Otrzymane od klienta'],
+    ['ja', '予約', '追加料金を準備', '顧客からの受領額'],
+    ['ko', '예약', '추가 요금 준비', '고객 입금액'],
+    ['zh', '预订', '准备附加费用', '客户已付'],
+    ['ar', 'الحجوزات', 'تحضير الرسوم', 'المستلم من العميل'],
+  ])('does not leave English or French on admin booking actions in %s', (language, reservations, fees, received) => {
+    document.body.innerHTML = '<h1>Réservations</h1><button>Préparer des frais</button><p>Reçu client: 35,00 €</p>';
+    const stop = startPageTranslation(language);
+    expect(document.body.textContent).toContain(reservations);
+    expect(document.body.textContent).toContain(fees);
+    expect(document.body.textContent).toContain(received);
+    expect(document.body.textContent).not.toMatch(/Réservations|Préparer des frais|Reçu client/);
+    stop();
+  });
+
+  it.each([
     ['es', 'Reservas recientes', 'Ver todo', 'Viajes totales'],
     ['de', 'Letzte Buchungen', 'Alle anzeigen', 'Fahrten insgesamt'],
     ['ar', 'الحجوزات الأخيرة', 'عرض الكل', 'إجمالي الرحلات'],

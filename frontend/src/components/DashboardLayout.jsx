@@ -16,6 +16,26 @@ const DashboardLayout = ({ children, title }) => {
   const { user, logout } = useAuth();
   const { language } = useLanguage();
   const dt = (key) => translateDashboard(language, key);
+  const titleKey = {
+    'Dashboard Admin': 'adminDashboard',
+    'Réservations': 'reservations',
+    'Détail de la course': 'bookingDetails',
+    'Clients': 'clients',
+    'Commissions': 'commissions',
+    'Documents': 'documents',
+    'Chauffeurs': 'drivers',
+    'Finance': 'finance',
+    'Tarifs': 'tariffs',
+    'Flotte Admin': 'admins',
+    'Documents légaux': 'legalDocuments',
+    'Mon Espace': 'mySpace',
+    'Mes Réservations': 'bookings',
+    'Nouvelle Course': 'newBooking',
+    'Mes Courses': 'courses',
+    'Mes Gains': 'earnings',
+    'Mes Factures': 'invoices',
+  }[title];
+  const translatedTitle = titleKey ? dt(titleKey) : title;
   const location = useLocation();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -147,7 +167,7 @@ const DashboardLayout = ({ children, title }) => {
               >
                 {sidebarOpen ? <X size={24} /> : <List size={24} />}
               </button>
-              <h1 className="min-w-0 break-words text-lg font-bold font-['Cormorant_Garamond'] sm:text-xl md:text-2xl">{title}</h1>
+              <h1 className="min-w-0 break-words text-lg font-bold font-['Cormorant_Garamond'] sm:text-xl md:text-2xl">{translatedTitle}</h1>
             </div>
             <div className="flex items-center gap-3">
               <DashboardThemeToggle />
