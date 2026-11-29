@@ -16,6 +16,20 @@ import server  # noqa: E402
 
 
 class TestAdminBookingAlerts(unittest.IsolatedAsyncioTestCase):
+    async def test_admin_can_request_a_real_alert_delivery_test(self):
+        with (
+            patch.object(server, "require_admin", AsyncMock(return_value={"id": "admin", "name": "Admin"})),
+            patch.object(server, "get_commission_settings", AsyncMock(
+                return_value={"booking_alert_email": "admin@example.com"}
+            )),
+            patch.object(server, "send_booking_alert_email", AsyncMock(return_value=True)) as send,
+        ):
+            result = await server.test_admin_booking_alert(Mock())
+
+        self.assertEqual(result["recipient"], "admin@example.com")
+        self.assertTrue(result["sent"])
+        self.assertIn("Test des alertes", send.await_args.args[0])
+
     async def test_smtp_alert_uses_configured_recipient(self):
         settings = {"booking_alert_email": "admin@gmail.com"}
         sent = []

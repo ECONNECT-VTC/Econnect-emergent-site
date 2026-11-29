@@ -7335,6 +7335,32 @@ async def update_financial_commissions(payload: CommissionSettingsUpdate, reques
     updated = await db.commission_settings.find_one({"id": settings["id"]}, {"_id": 0})
     return CommissionSettings(**updated)
 
+@api_router.post("/admin/financial/alert-test")
+async def test_admin_booking_alert(request: Request):
+    admin = await require_admin(request)
+    settings = await get_commission_settings()
+    recipient = (
+        str(settings.get("booking_alert_email") or "").strip()
+        or os.environ.get("ADMIN_BOOKING_ALERT_EMAIL", "").strip()
+        or DEFAULT_BOOKING_ALERT_EMAIL
+    )
+    sent = await send_booking_alert_email(
+        "Test des alertes administrateur Econnect VTC",
+        build_email_html(
+            title="Test des alertes administrateur",
+            body_html=(
+                "<p>Cet email confirme que le backend peut vous notifier des nouvelles courses, "
+                "annulations, modifications et affectations.</p>"
+                f"<p>Test demandé par {html_escape(admin.get('name') or admin.get('email') or 'administrateur')}.</p>"
+            ),
+            cta_label="Ouvrir l'administration",
+            cta_url=f"{FRONTEND_URL}/fr/admin/bookings",
+        ),
+    )
+    if not sent:
+        raise HTTPException(502, "Aucun canal d’alerte n’a accepté l’email. Vérifiez SMTP, Brevo et l’expéditeur.")
+    return {"sent": True, "recipient": recipient, "transport": "smtp_or_brevo"}
+
 @api_router.get("/admin/financial/invoices", response_model=List[InvoiceMetadata])
 async def get_financial_invoices(request: Request, driver_id: Optional[str] = None):
     await require_admin(request)
