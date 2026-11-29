@@ -6184,6 +6184,11 @@ async def create_admin_booking(booking: AdminBookingCreate, request: Request):
 
     await db.bookings.insert_one(booking_doc)
     booking_doc.pop("_id", None)
+    await _notify_admin_booking_alert(
+        booking_doc,
+        "new_booking",
+        actor_name="Administration",
+    )
 
     # Send notification email to client
     asyncio.create_task(
