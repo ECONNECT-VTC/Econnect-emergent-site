@@ -24,6 +24,7 @@ const AdminCommissions = () => {
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
+  const [testingAlert, setTestingAlert] = useState(false);
 
   useEffect(() => {
     const fetchSettings = async () => {
@@ -74,6 +75,7 @@ const AdminCommissions = () => {
         tva_client_rate: Number(form.tva_client_rate),
         tva_commission_rate: Number(form.tva_commission_rate)
       };
+
       const response = await axios.put(`${API_URL}/api/admin/financial/commissions`, payload, { withCredentials: true });
       setForm(response.data);
       setMessage('Paramètres enregistrés');
@@ -82,6 +84,19 @@ const AdminCommissions = () => {
       setMessage('Erreur lors de la sauvegarde');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleAlertTest = async () => {
+    setTestingAlert(true);
+    setMessage('');
+    try {
+      const { data } = await axios.post(`${API_URL}/api/admin/financial/alert-test`, {}, { withCredentials: true });
+      setMessage(`Email de test accepté pour ${data.recipient}`);
+    } catch (error) {
+      setMessage(error?.response?.data?.detail || 'Échec du test des alertes administrateur');
+    } finally {
+      setTestingAlert(false);
     }
   };
 
@@ -152,13 +167,23 @@ const AdminCommissions = () => {
           </p>
         </div>
 
-        <button
-          onClick={handleSave}
-          disabled={saving}
-          className="w-full mt-2 px-4 py-2 rounded bg-[#D4AF37] text-[#0A0A0A] font-semibold"
-        >
-          {saving ? 'Sauvegarde...' : 'Sauvegarder'}
-        </button>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <button
+            onClick={handleSave}
+            disabled={saving || testingAlert}
+            className="mt-2 px-4 py-2 rounded bg-[#D4AF37] text-[#0A0A0A] font-semibold"
+          >
+            {saving ? 'Sauvegarde...' : 'Sauvegarder'}
+          </button>
+          <button
+            type="button"
+            onClick={handleAlertTest}
+            disabled={saving || testingAlert}
+            className="mt-2 px-4 py-2 rounded border border-[#D4AF37] text-[#D4AF37] font-semibold"
+          >
+            {testingAlert ? 'Test en cours...' : 'Envoyer un email de test'}
+          </button>
+        </div>
       </div>
 
       <div className="bg-[#141414] rounded-xl border border-white/10 p-6">
