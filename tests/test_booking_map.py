@@ -277,7 +277,8 @@ class TestMapBookingPersistence(unittest.IsolatedAsyncioTestCase):
              patch.object(server, "get_current_user", AsyncMock(return_value=user)), \
              patch.object(server, "require_admin", AsyncMock(return_value={"id": "admin-1"})), \
              patch.object(server, "resolve_vehicle_category_name", AsyncMock(return_value=None)), \
-             patch.object(server, "_send_admin_booking_notification", AsyncMock()):
+             patch.object(server, "_send_admin_booking_notification", AsyncMock()), \
+             patch.object(server, "_notify_admin_booking_alert", AsyncMock()) as admin_alert:
             client = await server.create_booking(server.BookingCreate(**BOOKING, **passengers), object())
             admin = await server.create_admin_booking(server.AdminBookingCreate(
                 **BOOKING, **passengers, client_name="Client", client_email="client@example.com",
@@ -287,6 +288,9 @@ class TestMapBookingPersistence(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(getattr(client, key), BOOKING[key])
             self.assertEqual(getattr(admin, key), BOOKING[key])
         self.assertEqual(bookings.insert_one.await_count, 2)
+        self.assertEqual(admin_alert.await_count, 2)
+        self.assertEqual(admin_alert.await_args_list[-1].args[1], "new_booking")
+        self.assertEqual(admin_alert.await_args_list[-1].kwargs["actor_name"], "Administration")
         for call in bookings.insert_one.await_args_list:
             for key, value in passengers.items():
                 self.assertEqual(call.args[0][key], value)
