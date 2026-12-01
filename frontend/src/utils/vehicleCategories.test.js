@@ -7,6 +7,7 @@ import {
   findVehicleCategoryByName,
   getCategoryDisplayName,
   getOrderedDispositionCategoryNames,
+  getVehicleCategoryDisplayName,
   getVehicleCategoryImageUrl,
   getVehicleCategoryPresentation,
 } from './vehicleCategories';
@@ -22,10 +23,17 @@ describe('vehicleCategories utils', () => {
   });
 
   it('maps admin category names to the expected public labels', () => {
-    expect(getCategoryDisplayName('Berline')).toBe('Confort Classique');
-    expect(CATEGORY_DISPLAY_NAMES.Green).toBe('Confort Premium');
+    expect(getCategoryDisplayName('Berline')).toBe('Comfort Classique');
+    expect(CATEGORY_DISPLAY_NAMES.Green).toBe('Comfort Premium');
     expect(getCategoryDisplayName('Luxe')).toBe('Prestige');
     expect(getCategoryDisplayName('Unknown')).toBe('Unknown');
+  });
+
+  it('prefers an admin-configured display name for a category', () => {
+    expect(getVehicleCategoryDisplayName({
+      name: 'Berline',
+      display_name: 'Comfort Business',
+    })).toBe('Comfort Business');
   });
 
   it('keeps disposition categories ordered consistently with the client frontend', () => {
@@ -42,7 +50,7 @@ describe('vehicleCategories utils', () => {
 
   it('exposes the corrected premium presentation metadata used in booking forms', () => {
     expect(getVehicleCategoryPresentation('Berline')).toMatchObject({
-      displayName: 'Confort Classique',
+      displayName: 'Comfort Classique',
       passengers: 4,
       luggage: 4,
       hasWifi: true,
@@ -59,7 +67,7 @@ describe('vehicleCategories utils', () => {
       luggage: 9,
       hasWifi: true,
     });
-    expect(getVehicleCategoryPresentation('Confort Premium')).toMatchObject({
+    expect(getVehicleCategoryPresentation('Comfort Premium')).toMatchObject({
       backendName: 'Green',
       passengers: 4,
     });

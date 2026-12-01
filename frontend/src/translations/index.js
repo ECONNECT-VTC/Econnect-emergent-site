@@ -90,8 +90,11 @@ const translations = {
     // Footer
     navigation: 'Navigation',
     copyright: '© 2025 Econnect VTC. Alle Rechte vorbehalten.',
+    conditionsGenerales: 'Allgemeine Geschäftsbedingungen',
     mentionsLegales: 'Impressum',
     politiqueConfidentialite: 'Datenschutzrichtlinie',
+    footerServiceArea: 'In Paris und ganz Frankreich',
+    specialRideRequest: 'Für besondere Fahrtanfragen – Motorrad, Reisebus, Bus, Limousine oder Oldtimer – kontaktieren Sie uns oder senden Sie uns eine Anfrage per E-Mail.',
     footerBrandDesc:
       'Ihr Premium-Mobilitätspartner. Qualitäts-VTC-Service für all Ihre geschäftlichen und privaten Fahrten.',
     footerNavAccueil: 'Startseite',
@@ -111,8 +114,8 @@ const translations = {
     connexion: 'Accedi',
     sinscrire: 'Registrati',
     // Gamme items
-    comfortClassique: 'Confort Classico',
-    comfortPremium: 'Confort Premium',
+    comfortClassique: 'Comfort Classico',
+    comfortPremium: 'Comfort Premium',
     prestige: 'Prestige',
     van: 'Van',
     // Hero
@@ -191,8 +194,11 @@ const translations = {
     // Footer
     navigation: 'Navigazione',
     copyright: '© 2025 Econnect VTC. Tutti i diritti riservati.',
+    conditionsGenerales: 'Condizioni generali di vendita',
     mentionsLegales: 'Note Legali',
     politiqueConfidentialite: 'Informativa sulla Privacy',
+    footerServiceArea: 'A Parigi e in tutta la Francia',
+    specialRideRequest: 'Per qualsiasi richiesta di corsa non standard: moto, pullman, autobus, limousine o veicolo d’epoca, contattateci o inviateci una richiesta via e-mail.',
     footerBrandDesc:
       'Il vostro partner di mobilità premium. Servizio VTC di qualità per tutti i vostri spostamenti professionali e personali.',
     footerNavAccueil: 'Home',
@@ -292,8 +298,11 @@ const translations = {
     // Footer
     navigation: 'Navegação',
     copyright: '© 2025 Econnect VTC. Todos os direitos reservados.',
+    conditionsGenerales: 'Condições gerais de venda',
     mentionsLegales: 'Aviso Legal',
     politiqueConfidentialite: 'Política de Privacidade',
+    footerServiceArea: 'Em Paris e em toda a França',
+    specialRideRequest: 'Para qualquer pedido de viagem especial: moto, autocarro, ônibus, limusine ou veículo de coleção, contacte-nos ou envie-nos um pedido por e-mail.',
     footerBrandDesc:
       'Seu parceiro de mobilidade premium. Serviço VTC de qualidade para todos os seus deslocamentos profissionais e pessoais.',
     footerNavAccueil: 'Início',
@@ -313,8 +322,8 @@ const translations = {
     connexion: 'Inloggen',
     sinscrire: 'Registreren',
     // Gamme items
-    comfortClassique: 'Klassiek Confort',
-    comfortPremium: 'Premium Confort',
+    comfortClassique: 'Klassiek Comfort',
+    comfortPremium: 'Premium Comfort',
     prestige: 'Prestige',
     van: 'Van',
     // Hero
@@ -393,8 +402,11 @@ const translations = {
     // Footer
     navigation: 'Navigatie',
     copyright: '© 2025 Econnect VTC. Alle rechten voorbehouden.',
+    conditionsGenerales: 'Algemene verkoopvoorwaarden',
     mentionsLegales: 'Juridische Melding',
     politiqueConfidentialite: 'Privacybeleid',
+    footerServiceArea: 'In Parijs en heel Frankrijk',
+    specialRideRequest: 'Voor elk bijzonder ritverzoek – motor, touringcar, bus, limousine of oldtimer – neemt u contact met ons op of stuurt u ons een aanvraag per e-mail.',
     footerBrandDesc:
       'Uw premium mobiliteitspartner. Kwaliteits-VTC-service voor al uw professionele en persoonlijke verplaatsingen.',
     footerNavAccueil: 'Home',
@@ -494,8 +506,11 @@ const translations = {
     // Footer
     navigation: 'Навигация',
     copyright: '© 2025 Econnect VTC. Все права защищены.',
+    conditionsGenerales: 'Общие условия продажи',
     mentionsLegales: 'Юридическая информация',
     politiqueConfidentialite: 'Политика конфиденциальности',
+    footerServiceArea: 'В Париже и по всей Франции',
+    specialRideRequest: 'По любым нестандартным запросам — мотоцикл, междугородний автобус, автобус, лимузин или коллекционный автомобиль — свяжитесь с нами или отправьте запрос по электронной почте.',
     footerBrandDesc:
       'Ваш премиум партнёр по мобильности. Качественный VTC сервис для всех ваших деловых и личных поездок.',
     footerNavAccueil: 'Главная',
@@ -595,8 +610,11 @@ const translations = {
     // Footer
     navigation: 'Nawigacja',
     copyright: '© 2025 Econnect VTC. Wszelkie prawa zastrzeżone.',
+    conditionsGenerales: 'Ogólne warunki sprzedaży',
     mentionsLegales: 'Informacje Prawne',
     politiqueConfidentialite: 'Polityka Prywatności',
+    footerServiceArea: 'W Paryżu i całej Francji',
+    specialRideRequest: 'W sprawie niestandardowych przejazdów: motocyklem, autokarem, busem, limuzyną lub samochodem kolekcjonerskim — skontaktuj się z nami lub wyślij zapytanie e-mailem.',
     footerBrandDesc:
       'Twój premium partner mobilności. Jakościowa usługa VTC dla wszystkich Twoich podróży zawodowych i osobistych.',
     footerNavAccueil: 'Strona główna',
@@ -696,8 +714,11 @@ const translations = {
     // Footer
     navigation: 'ナビゲーション',
     copyright: '© 2025 Econnect VTC. All rights reserved.',
+    conditionsGenerales: '販売利用規約',
     mentionsLegales: '法的事項',
     politiqueConfidentialite: 'プライバシーポリシー',
+    footerServiceArea: 'パリおよびフランス全土',
+    specialRideRequest: 'バイク、観光バス、バス、リムジン、クラシックカーなど通常とは異なる移動のご依頼は、お問い合わせいただくかメールでご相談ください。',
     footerBrandDesc:
       'あなたのプレミアムモビリティパートナー。プロフェッショナルおよびパーソナルな移動のための高品質VTCサービス。',
     footerNavAccueil: 'ホーム',
@@ -797,8 +818,11 @@ const translations = {
     // Footer
     navigation: '내비게이션',
     copyright: '© 2025 Econnect VTC. 모든 권리 보유.',
+    conditionsGenerales: '판매 일반 약관',
     mentionsLegales: '법적 고지',
     politiqueConfidentialite: '개인정보 처리방침',
+    footerServiceArea: '파리 및 프랑스 전역',
+    specialRideRequest: '오토바이, 관광버스, 버스, 리무진 또는 클래식 자동차 등 특별 운행은 이메일로 문의하거나 요청해 주세요.',
     footerBrandDesc:
       '당신의 프리미엄 이동성 파트너. 모든 업무 및 개인 이동을 위한 고품질 VTC 서비스.',
     footerNavAccueil: '홈',
@@ -898,8 +922,11 @@ const translations = {
     // Footer
     navigation: '导航',
     copyright: '© 2025 Econnect VTC. 版权所有。',
+    conditionsGenerales: '一般销售条款',
     mentionsLegales: '法律声明',
     politiqueConfidentialite: '隐私政策',
+    footerServiceArea: '巴黎及法国全境',
+    specialRideRequest: '如需摩托车、长途客车、巴士、豪华轿车或经典收藏车等特殊行程，请联系我们或发送电子邮件咨询。',
     footerBrandDesc:
       '您的高级出行伙伴。为您所有的商务和个人出行提供优质VTC服务。',
     footerNavAccueil: '主页',
@@ -999,8 +1026,11 @@ const translations = {
     // Footer
     navigation: 'التنقل',
     copyright: '© 2025 Econnect VTC. جميع الحقوق محفوظة.',
+    conditionsGenerales: 'الشروط العامة للبيع',
     mentionsLegales: 'الإشعار القانوني',
     politiqueConfidentialite: 'سياسة الخصوصية',
+    footerServiceArea: 'في باريس وفي جميع أنحاء فرنسا',
+    specialRideRequest: 'لأي طلب نقل خاص: دراجة نارية أو حافلة سياحية أو حافلة أو ليموزين أو سيارة كلاسيكية، تواصل معنا أو أرسل طلبك عبر البريد الإلكتروني.',
     footerBrandDesc:
       'شريكك المميز في التنقل. خدمة VTC عالية الجودة لجميع تنقلاتك المهنية والشخصية.',
     footerNavAccueil: 'الرئيسية',
@@ -1020,8 +1050,8 @@ const translations = {
     connexion: 'Connexion',
     sinscrire: "S'inscrire",
     // Gamme items
-    comfortClassique: 'Confort Classique',
-    comfortPremium: 'Confort Premium',
+    comfortClassique: 'Comfort Classique',
+    comfortPremium: 'Comfort Premium',
     prestige: 'Prestige',
     van: 'Van',
     // Hero
@@ -1102,8 +1132,11 @@ const translations = {
     // Footer
     navigation: 'Navigation',
     copyright: '© 2025 Econnect VTC. Tous droits réservés.',
+    conditionsGenerales: 'Conditions générales de vente',
     mentionsLegales: 'Mentions légales',
     politiqueConfidentialite: 'Politique de confidentialité',
+    footerServiceArea: 'À Paris et dans toute la France',
+    specialRideRequest: 'Pour toute demande de course non classique : moto, autocar, bus, limousine, véhicule de collection, contactez-nous ou faites-nous une demande par mail.',
     footerBrandDesc:
       'Votre partenaire mobilité premium. Service VTC de qualité pour tous vos déplacements professionnels et personnels.',
     footerNavAccueil: 'Accueil',
@@ -1131,8 +1164,8 @@ const translations = {
     connexion: 'Login',
     sinscrire: 'Sign up',
     // Gamme items
-    comfortClassique: 'Classic Confort',
-    comfortPremium: 'Premium Confort',
+    comfortClassique: 'Classic Comfort',
+    comfortPremium: 'Premium Comfort',
     prestige: 'Prestige',
     van: 'Van',
     // Hero
@@ -1212,8 +1245,11 @@ const translations = {
     // Footer
     navigation: 'Navigation',
     copyright: '© 2025 Econnect VTC. All rights reserved.',
+    conditionsGenerales: 'Terms and Conditions of Sale',
     mentionsLegales: 'Legal Notice',
     politiqueConfidentialite: 'Privacy Policy',
+    footerServiceArea: 'In Paris and throughout France',
+    specialRideRequest: 'For any special ride request: motorcycle, coach, bus, limousine or classic vehicle, contact us or send us a request by email.',
     footerBrandDesc:
       'Your premium mobility partner. Quality VTC service for all your professional and personal journeys.',
     footerNavAccueil: 'Home',
@@ -1241,8 +1277,8 @@ const translations = {
     connexion: 'Iniciar sesión',
     sinscrire: 'Registrarse',
     // Gamme items
-    comfortClassique: 'Confort Clásico',
-    comfortPremium: 'Confort Premium',
+    comfortClassique: 'Comfort Clásico',
+    comfortPremium: 'Comfort Premium',
     prestige: 'Prestigio',
     van: 'Van',
     // Hero
@@ -1322,8 +1358,11 @@ const translations = {
     // Footer
     navigation: 'Navegación',
     copyright: '© 2025 Econnect VTC. Todos los derechos reservados.',
+    conditionsGenerales: 'Condiciones generales de venta',
     mentionsLegales: 'Aviso Legal',
     politiqueConfidentialite: 'Política de Privacidad',
+    footerServiceArea: 'En París y en toda Francia',
+    specialRideRequest: 'Para cualquier solicitud de trayecto especial: moto, autocar, autobús, limusina o vehículo de colección, contáctenos o envíenos una solicitud por correo electrónico.',
     footerBrandDesc:
       'Su socio de movilidad premium. Servicio VTC de calidad para todos sus desplazamientos profesionales y personales.',
     footerNavAccueil: 'Inicio',

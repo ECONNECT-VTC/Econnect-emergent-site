@@ -16,6 +16,7 @@ import VehicleFeatureBadges from '@/components/VehicleFeatureBadges';
 import {
   findPriceEstimateForCategory,
   getCategoryDisplayName,
+  getVehicleCategoryDisplayName,
   getVehicleCategoryImageUrl,
   getVehicleCategoryPresentation,
 } from '@/utils/vehicleCategories';
@@ -199,8 +200,9 @@ const NewBooking = () => {
       return Number.isFinite(parsed) ? parsed : null;
     };
 
-    if (!category) return { hasWifi: false, passengers: null, luggage: null };
+    if (!category) return { category: null, hasWifi: false, passengers: null, luggage: null };
     return {
+      category,
       hasWifi: category.has_wifi === true,
       passengers: parseNumberOrNull(category.max_passengers),
       luggage: parseNumberOrNull(category.max_luggage)
@@ -211,10 +213,10 @@ const NewBooking = () => {
     const preset = getVehicleCategoryPresentation(categoryName);
     if (preset) {
       return {
-        displayName: preset.displayName,
-        passengers: preset.passengers,
-        luggage: preset.luggage,
-        hasWifi: preset.hasWifi,
+        displayName: getVehicleCategoryDisplayName(categoryMeta.category) || preset.displayName,
+        passengers: categoryMeta.passengers ?? preset.passengers,
+        luggage: categoryMeta.luggage ?? preset.luggage,
+        hasWifi: categoryMeta.hasWifi,
         image: preset.image,
         order: preset.order,
       };
@@ -676,7 +678,11 @@ const NewBooking = () => {
               {selectedCategory && getSelectedPrice() && (
                 <div className="bg-[#D4AF37]/10 border border-[#D4AF37]/50 rounded-lg p-4">
                   <p className="text-sm text-[#A1A1AA]">{transferType === 'disposition' ? 'Gamme sélectionnée' : 'Vehicule selectionne'}</p>
-                  <p className="font-bold">{getCategoryDisplayName(getSelectedPrice().category_name)}</p>
+                  <p className="font-bold">
+                    {getVehicleCategoryDisplayName(
+                      categories.find((category) => category.id === selectedCategory)
+                    ) || getCategoryDisplayName(getSelectedPrice().category_name)}
+                  </p>
                   <div className="mt-2 pt-2 border-t border-[#D4AF37]/30">
                     <p className="text-sm text-[#A1A1AA]">{transferType === 'disposition' ? 'Tarif mise à disposition' : 'Prix estime'}</p>
                     <p className="text-3xl font-bold text-[#D4AF37]">{getSelectedPrice().final_price.toFixed(2)}€</p>

@@ -12,6 +12,7 @@ import API_URL from '@/config';
 import WaitingRulesEditor from '@/components/WaitingRulesEditor';
 import {
   getCategoryDisplayName,
+  getVehicleCategoryDisplayName,
   getVehicleCategoryImageUrl,
   getOrderedDispositionCategoryNames,
 } from '@/utils/vehicleCategories';
@@ -28,10 +29,13 @@ const AdminPricing = () => {
   const [editingCategory, setEditingCategory] = useState(null);
   const [formData, setFormData] = useState({
     name: '',
+    display_name: '',
     description: '',
     price_per_km: '',
     min_fare: '',
     image_url: '',
+    max_passengers: '',
+    max_luggage: '',
     order: 0
   });
   const [submitting, setSubmitting] = useState(false);
@@ -76,7 +80,17 @@ const AdminPricing = () => {
 
   const openCreateDialog = () => {
     setEditingCategory(null);
-    setFormData({ name: '', description: '', price_per_km: '', min_fare: '', image_url: '', order: categories.length });
+    setFormData({
+      name: '',
+      display_name: '',
+      description: '',
+      price_per_km: '',
+      min_fare: '',
+      image_url: '',
+      max_passengers: '',
+      max_luggage: '',
+      order: categories.length,
+    });
     setError('');
     setIsOpen(true);
   };
@@ -85,10 +99,13 @@ const AdminPricing = () => {
     setEditingCategory(category);
     setFormData({
       name: category.name,
+      display_name: category.display_name || getCategoryDisplayName(category.name),
       description: category.description,
       price_per_km: category.price_per_km.toString(),
       min_fare: category.min_fare.toString(),
       image_url: category.image_url || '',
+      max_passengers: category.max_passengers ?? '',
+      max_luggage: category.max_luggage ?? '',
       order: category.order
     });
     setError('');
@@ -102,10 +119,13 @@ const AdminPricing = () => {
 
     const payload = {
       name: formData.name,
+      display_name: formData.display_name.trim() || null,
       description: formData.description,
       price_per_km: parseFloat(formData.price_per_km),
       min_fare: parseFloat(formData.min_fare),
       image_url: formData.image_url || null,
+      max_passengers: parseInt(formData.max_passengers, 10),
+      max_luggage: parseInt(formData.max_luggage, 10),
       order: parseInt(formData.order)
     };
 
@@ -269,6 +289,16 @@ const AdminPricing = () => {
                     />
                   </div>
                   <div>
+                    <Label className="text-[#A1A1AA]">Titre affiché</Label>
+                    <Input
+                      value={formData.display_name}
+                      onChange={(e) => setFormData({ ...formData, display_name: e.target.value })}
+                      required
+                      className="bg-[#1E1E1E] border-white/10"
+                      placeholder="Ex: Comfort Classique"
+                    />
+                  </div>
+                  <div>
                     <Label className="text-[#A1A1AA]">Description</Label>
                     <Textarea
                       value={formData.description}
@@ -315,6 +345,32 @@ const AdminPricing = () => {
                       placeholder="https://..."
                     />
                   </div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <Label className="text-[#A1A1AA]">Nombre de passagers</Label>
+                      <Input
+                        type="number"
+                        min="1"
+                        step="1"
+                        value={formData.max_passengers}
+                        onChange={(e) => setFormData({ ...formData, max_passengers: e.target.value })}
+                        required
+                        className="bg-[#1E1E1E] border-white/10"
+                      />
+                    </div>
+                    <div>
+                      <Label className="text-[#A1A1AA]">Nombre de valises</Label>
+                      <Input
+                        type="number"
+                        min="0"
+                        step="1"
+                        value={formData.max_luggage}
+                        onChange={(e) => setFormData({ ...formData, max_luggage: e.target.value })}
+                        required
+                        className="bg-[#1E1E1E] border-white/10"
+                      />
+                    </div>
+                  </div>
                   <div>
                     <Label className="text-[#A1A1AA]">Ordre d'affichage</Label>
                     <Input
@@ -353,14 +409,14 @@ const AdminPricing = () => {
                   <div className="h-48 overflow-hidden">
                     <img
                       src={getVehicleCategoryImageUrl(category.name, category.image_url)}
-                      alt={getCategoryDisplayName(category.name)}
+                      alt={getVehicleCategoryDisplayName(category)}
                       className="w-full h-full object-cover"
                     />
                   </div>
                   <div className="p-6">
                     <div className="flex justify-between items-start mb-4">
                       <div>
-                        <h3 className="font-bold text-xl">{getCategoryDisplayName(category.name)}</h3>
+                        <h3 className="font-bold text-xl">{getVehicleCategoryDisplayName(category)}</h3>
                         <p className="text-sm text-[#A1A1AA] mt-1">{category.description}</p>
                       </div>
                       <div className="flex items-center gap-2">
