@@ -35,7 +35,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import {
   VEHICLE_CATEGORY_CONFIG,
   findDispositionEstimateForCategory,
-  findVehicleCategoryByName,
+  findVehicleCategoryForPresentation,
   getVehicleCategoryDisplayName,
 } from '@/utils/vehicleCategories';
 import API_URL from '@/config';
@@ -295,7 +295,10 @@ const BookingSection = () => {
   const pricingMinFareByCategory = useMemo(
     () => Object.fromEntries(
       VEHICLE_CATEGORIES.map((category) => {
-        const matchedCategory = findVehicleCategoryByName(pricingCategories, category.id);
+        const matchedCategory = findVehicleCategoryForPresentation(
+          pricingCategories,
+          VEHICLE_CATEGORY_CONFIG.find((entry) => entry.backendName === category.id)
+        );
         const minFare = Number(matchedCategory?.min_fare);
         return [category.id, Number.isFinite(minFare) ? minFare : null];
       })
@@ -305,7 +308,10 @@ const BookingSection = () => {
 
   const displayedVehicleCategories = useMemo(
     () => VEHICLE_CATEGORIES.map((category) => {
-      const adminCategory = findVehicleCategoryByName(pricingCategories, category.id);
+      const adminCategory = findVehicleCategoryForPresentation(
+        pricingCategories,
+        VEHICLE_CATEGORY_CONFIG.find((entry) => entry.backendName === category.id)
+      );
       if (!adminCategory) return category;
 
       return {
