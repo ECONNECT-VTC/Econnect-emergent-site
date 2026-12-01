@@ -4,6 +4,7 @@ import {
   VEHICLE_CATEGORY_CONFIG,
   findDispositionEstimateForCategory,
   findPriceEstimateForCategory,
+  findVehicleCategoryForPresentation,
   findVehicleCategoryByName,
   getCategoryDisplayName,
   getOrderedDispositionCategoryNames,
@@ -127,6 +128,18 @@ describe('vehicleCategories utils', () => {
       min_fare: 30,
     });
     expect(findVehicleCategoryByName(categories, 'Inconnue')).toBeNull();
+  });
+
+  it('falls back to the stable display order when an old internal name was edited', () => {
+    const category = findVehicleCategoryForPresentation(
+      [{ name: 'Gamme renommée', display_name: 'Comfort Business', order: 1 }],
+      VEHICLE_CATEGORY_CONFIG[0]
+    );
+
+    expect(category).toMatchObject({
+      name: 'Gamme renommée',
+      display_name: 'Comfort Business',
+    });
   });
 
   it('matches the selected estimate by category id before falling back to display names', () => {

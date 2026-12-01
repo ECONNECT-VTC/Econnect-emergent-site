@@ -7,7 +7,7 @@ import VehicleFeatureBadges from '@/components/VehicleFeatureBadges';
 import getPublicAssetUrl from '@/lib/publicAsset';
 import {
   VEHICLE_CATEGORY_CONFIG,
-  findVehicleCategoryByName,
+  findVehicleCategoryForPresentation,
   getVehicleCategoryDisplayName,
 } from '@/utils/vehicleCategories';
 import API_URL from '@/config';
@@ -54,7 +54,7 @@ const FleetSection = () => {
   const gammes = VEHICLE_CATEGORY_CONFIG
     .map((category) => ({
       ...category,
-      adminCategory: findVehicleCategoryByName(pricingCategories, category.backendName),
+      adminCategory: findVehicleCategoryForPresentation(pricingCategories, category),
     }))
     .map((category) => {
       const minFare = Number(category.adminCategory?.min_fare);
@@ -70,6 +70,7 @@ const FleetSection = () => {
         publicName: category.adminCategory
           ? getVehicleCategoryDisplayName(category.adminCategory)
           : null,
+        publicDescription: String(category.adminCategory?.description || '').trim(),
         passengers: Number.isFinite(passengers) ? passengers : category.passengers,
         luggage: Number.isFinite(luggage) ? luggage : category.luggage,
         hasWifi: category.adminCategory?.has_wifi ?? category.hasWifi,
@@ -131,7 +132,7 @@ const FleetSection = () => {
                   {gamme.publicName || t(gamme.nameKey)}
                 </h3>
                 <p className="text-[#A1A1AA] text-sm leading-relaxed mb-4">
-                  {t(gamme.descKey)}
+                  {gamme.publicDescription || t(gamme.descKey)}
                 </p>
                 {/* Premium feature icons */}
                 <VehicleFeatureBadges

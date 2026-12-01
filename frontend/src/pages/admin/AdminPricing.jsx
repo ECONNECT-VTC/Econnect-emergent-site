@@ -279,11 +279,12 @@ const AdminPricing = () => {
                 )}
                 <form onSubmit={handleSubmit} className="space-y-4">
                   <div>
-                    <Label className="text-[#A1A1AA]">Nom</Label>
+                    <Label className="text-[#A1A1AA]">Identifiant technique</Label>
                     <Input
                       value={formData.name}
                       onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                       required
+                      disabled={Boolean(editingCategory)}
                       className="bg-[#1E1E1E] border-white/10"
                       placeholder="Ex: Berline, Van, Luxe"
                     />

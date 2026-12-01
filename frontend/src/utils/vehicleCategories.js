@@ -130,6 +130,16 @@ export const findVehicleCategoryByName = (categories = [], categoryName) => {
   }) || null;
 };
 
+export const findVehicleCategoryForPresentation = (categories = [], presentation) => {
+  const matchedByName = findVehicleCategoryByName(categories, presentation?.backendName || '');
+  if (matchedByName) {
+    return matchedByName;
+  }
+
+  const expectedOrder = Number(presentation?.order);
+  return categories.find((category) => Number(category?.order) === expectedOrder) || null;
+};
+
 export const getOrderedDispositionCategoryNames = (categories = []) => {
   const categoryNames = [
     ...new Set(categories.map((category) => category?.name).filter(Boolean)),
