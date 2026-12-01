@@ -509,6 +509,7 @@ class VehicleCategory(BaseModel):
     model_config = ConfigDict(extra="ignore")
     id: str
     name: str  # e.g., "Berline", "Van", "Luxe"
+    display_name: Optional[str] = None
     description: str
     price_per_km: float  # Prix par kilomètre en euros
     min_fare: float  # Tarif minimum
@@ -521,6 +522,7 @@ class VehicleCategory(BaseModel):
 
 class VehicleCategoryCreate(BaseModel):
     name: str
+    display_name: Optional[str] = None
     description: str
     price_per_km: float
     min_fare: float
@@ -532,6 +534,7 @@ class VehicleCategoryCreate(BaseModel):
 
 class VehicleCategoryUpdate(BaseModel):
     name: Optional[str] = None
+    display_name: Optional[str] = None
     description: Optional[str] = None
     price_per_km: Optional[float] = None
     min_fare: Optional[float] = None
@@ -573,8 +576,10 @@ LEGACY_CATEGORY_METADATA = {
 
 CATEGORY_NAME_ALIASES = {
     "berline": "Berline",
+    "comfort classique": "Berline",
     "confort classique": "Berline",
     "green": "Green",
+    "comfort premium": "Green",
     "confort premium": "Green",
     "luxe": "Luxe",
     "prestige": "Luxe",
@@ -596,6 +601,7 @@ def serialize_vehicle_category(category: dict) -> VehicleCategory:
     return VehicleCategory(
         id=category_id,
         name=normalized_name,
+        display_name=str(category.get("display_name") or "").strip() or None,
         description=str(category.get("description") or ""),
         price_per_km=float(category.get("price_per_km") or 0),
         min_fare=float(category.get("min_fare") or 0),
@@ -623,7 +629,7 @@ async def ensure_default_vehicle_categories() -> None:
             {
                 "id": str(uuid.uuid4()),
                 "name": "Berline",
-                "description": "Confort et elegance pour vos trajets quotidiens. Mercedes Classe E, BMW Serie 5.",
+                "description": "Comfort et elegance pour vos trajets quotidiens. Mercedes Classe E, BMW Serie 5.",
                 "price_per_km": 2.50,
                 "min_fare": 25.00,
                 "has_wifi": True,
@@ -7068,6 +7074,7 @@ async def create_vehicle_category(category: VehicleCategoryCreate, request: Requ
     category_doc = {
         "id": category_id,
         "name": category.name,
+        "display_name": category.display_name,
         "description": category.description,
         "price_per_km": category.price_per_km,
         "min_fare": category.min_fare,

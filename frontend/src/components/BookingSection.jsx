@@ -32,7 +32,12 @@ import { PremiumWifiIcon } from './VehicleFeatureBadges';
 import PassengerDetails, { passengerDetailsError } from './PassengerDetails';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useAuth } from '@/contexts/AuthContext';
-import { VEHICLE_CATEGORY_CONFIG, findDispositionEstimateForCategory, findVehicleCategoryByName } from '@/utils/vehicleCategories';
+import {
+  VEHICLE_CATEGORY_CONFIG,
+  findDispositionEstimateForCategory,
+  findVehicleCategoryByName,
+  getVehicleCategoryDisplayName,
+} from '@/utils/vehicleCategories';
 import API_URL from '@/config';
 import {
   createCheckoutSession,
@@ -295,6 +300,23 @@ const BookingSection = () => {
         return [category.id, Number.isFinite(minFare) ? minFare : null];
       })
     ),
+    [pricingCategories]
+  );
+
+  const displayedVehicleCategories = useMemo(
+    () => VEHICLE_CATEGORIES.map((category) => {
+      const adminCategory = findVehicleCategoryByName(pricingCategories, category.id);
+      if (!adminCategory) return category;
+
+      return {
+        ...category,
+        name: getVehicleCategoryDisplayName(adminCategory) || category.name,
+        passengers: Number(adminCategory.max_passengers) || category.passengers,
+        luggage: Number.isFinite(Number(adminCategory.max_luggage))
+          ? Number(adminCategory.max_luggage)
+          : category.luggage,
+      };
+    }),
     [pricingCategories]
   );
 
@@ -876,7 +898,7 @@ const BookingSection = () => {
                         Choisissez votre gamme
                       </Label>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        {VEHICLE_CATEGORIES.map((cat) => (
+                        {displayedVehicleCategories.map((cat) => (
                           <button
                             key={cat.id}
                             type="button"
@@ -947,7 +969,7 @@ const BookingSection = () => {
                             </SelectTrigger>
                             <SelectContent className="bg-[#1E1E1E] border-white/10">
                               {Array.from(
-                                { length: VEHICLE_CATEGORIES.find((category) => category.id === selectedCategory)?.passengers || 1 },
+                                { length: displayedVehicleCategories.find((category) => category.id === selectedCategory)?.passengers || 1 },
                                 (_, index) => index + 1
                               ).map((count) => (
                                 <SelectItem key={count} value={String(count)}>{count}</SelectItem>
@@ -971,7 +993,7 @@ const BookingSection = () => {
                         <p className="text-[#D4AF37] text-sm font-medium">
                           {transferType === 'disposition' && dispositionHours
                             ? `Mise à disposition · ${dispositionHours}h · ${getFormattedDispositionPrice(selectedCategory)}`
-                            : `${VEHICLE_CATEGORIES.find(c => c.id === selectedCategory)?.name} · à partir de ${getCategoryStartingPriceLabel(selectedCategory, VEHICLE_CATEGORIES.find(c => c.id === selectedCategory)?.startingPrice || '')}`}
+                            : `${displayedVehicleCategories.find(c => c.id === selectedCategory)?.name} · à partir de ${getCategoryStartingPriceLabel(selectedCategory, displayedVehicleCategories.find(c => c.id === selectedCategory)?.startingPrice || '')}`}
                         </p>
                         <p className="text-[#A1A1AA] text-xs mt-1">Le prix total se met à jour automatiquement selon la gamme choisie et la distance ou la durée renseignée.</p>
                       </motion.div>
@@ -1033,7 +1055,7 @@ const BookingSection = () => {
                       <Calendar size={14} className="text-[#D4AF37]" />
                       {date ? `${format(date, 'dd/MM/yyyy', { locale: fr })} à ${time}` : (time || 'Date à confirmer')}
                     </p>
-                    <p className="flex items-center gap-2"><CarSimple size={14} className="text-[#D4AF37]" /> {VEHICLE_CATEGORIES.find((c) => c.id === selectedCategory)?.name}</p>
+                    <p className="flex items-center gap-2"><CarSimple size={14} className="text-[#D4AF37]" /> {displayedVehicleCategories.find((c) => c.id === selectedCategory)?.name}</p>
                     <p className="flex items-center gap-2"><Users size={14} className="text-[#D4AF37]" /> {Number(passengerCount) - Number(childCount) - Number(infantCount)} adulte(s) · {childCount} enfant(s) · {infantCount} bébé(s) · {babySeatCount} siège(s) bébé · {boosterCount} rehausseur(s)</p>
                     {transferType !== 'disposition' && distanceKm && (
                       <p className="flex items-center gap-2"><MapPin size={14} className="text-[#D4AF37]" /> Distance : {distanceKm} km</p>
@@ -1045,7 +1067,7 @@ const BookingSection = () => {
                       </p>
                     ) : (
                       <p className="text-[#D4AF37]">
-                        Prix total: {estimatedPrice != null ? `${estimatedPrice.toFixed(2)}€` : getCategoryStartingPriceLabel(selectedCategory, VEHICLE_CATEGORIES.find((c) => c.id === selectedCategory)?.startingPrice || '')}
+                        Prix total: {estimatedPrice != null ? `${estimatedPrice.toFixed(2)}€` : getCategoryStartingPriceLabel(selectedCategory, displayedVehicleCategories.find((c) => c.id === selectedCategory)?.startingPrice || '')}
                       </p>
                     )}
                   </div>
@@ -1146,7 +1168,7 @@ const BookingSection = () => {
                         {format(date, 'dd/MM/yyyy', { locale: fr })} à {time}
                       </p>
                     )}
-                    <p className="flex items-center gap-2"><CarSimple size={14} className="text-[#D4AF37]" /> {VEHICLE_CATEGORIES.find((c) => c.id === selectedCategory)?.name}</p>
+                    <p className="flex items-center gap-2"><CarSimple size={14} className="text-[#D4AF37]" /> {displayedVehicleCategories.find((c) => c.id === selectedCategory)?.name}</p>
                   </div>
 
                   <BookingTermsAcceptance consent={consent} lang={lang} />

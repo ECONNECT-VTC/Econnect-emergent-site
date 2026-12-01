@@ -3,7 +3,7 @@ import getPublicAssetUrl from '../lib/publicAsset';
 export const VEHICLE_CATEGORY_CONFIG = [
   {
     backendName: 'Berline',
-    displayName: 'Confort Classique',
+    displayName: 'Comfort Classique',
     translationKey: 'comfortClassique',
     image: '/photo/chr.png',
     passengers: 4,
@@ -14,7 +14,7 @@ export const VEHICLE_CATEGORY_CONFIG = [
   },
   {
     backendName: 'Green',
-    displayName: 'Confort Premium',
+    displayName: 'Comfort Premium',
     translationKey: 'comfortPremium',
     image: '/photo/classe_c.png',
     passengers: 4,
@@ -69,11 +69,19 @@ const CATEGORY_ALIAS_MAP = Object.fromEntries(
   VEHICLE_CATEGORY_CONFIG.flatMap((category) => [
     [category.backendName.toLowerCase(), category.backendName],
     [category.displayName.toLowerCase(), category.backendName],
+    ...category.displayName.startsWith('Comfort ')
+      ? [[category.displayName.replace(/^Comfort/, 'Confort').toLowerCase(), category.backendName]]
+      : [],
   ])
 );
 
 export const getCategoryDisplayName = (categoryName) =>
   CATEGORY_DISPLAY_NAMES[categoryName] || categoryName;
+
+export const getVehicleCategoryDisplayName = (category) => {
+  const displayName = String(category?.display_name || '').trim();
+  return displayName || getCategoryDisplayName(category?.name);
+};
 
 export const getVehicleCategoryPresentation = (categoryName) => {
   const normalizedName = (categoryName || '').trim().toLowerCase();

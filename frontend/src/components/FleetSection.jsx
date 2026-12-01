@@ -5,7 +5,11 @@ import { useEffect, useState } from 'react';
 import { useLanguage } from '@/contexts/LanguageContext';
 import VehicleFeatureBadges from '@/components/VehicleFeatureBadges';
 import getPublicAssetUrl from '@/lib/publicAsset';
-import { VEHICLE_CATEGORY_CONFIG, findVehicleCategoryByName } from '@/utils/vehicleCategories';
+import {
+  VEHICLE_CATEGORY_CONFIG,
+  findVehicleCategoryByName,
+  getVehicleCategoryDisplayName,
+} from '@/utils/vehicleCategories';
 import API_URL from '@/config';
 
 const containerVariants = {
@@ -54,6 +58,8 @@ const FleetSection = () => {
     }))
     .map((category) => {
       const minFare = Number(category.adminCategory?.min_fare);
+      const passengers = Number(category.adminCategory?.max_passengers);
+      const luggage = Number(category.adminCategory?.max_luggage);
       const fallbackPrice = typeof category.startingPrice === 'number'
         ? `${category.startingPrice}€`
         : String(category.startingPrice);
@@ -61,6 +67,12 @@ const FleetSection = () => {
         ...category,
         nameKey: category.translationKey,
         descKey: `${category.translationKey}Desc`,
+        publicName: category.adminCategory
+          ? getVehicleCategoryDisplayName(category.adminCategory)
+          : null,
+        passengers: Number.isFinite(passengers) ? passengers : category.passengers,
+        luggage: Number.isFinite(luggage) ? luggage : category.luggage,
+        hasWifi: category.adminCategory?.has_wifi ?? category.hasWifi,
         price: Number.isFinite(minFare) ? `${Math.round(minFare)}€` : fallbackPrice,
       };
     });
@@ -116,7 +128,7 @@ const FleetSection = () => {
               {/* Card content */}
               <div className="p-6">
                 <h3 className="text-lg font-bold font-['Cormorant_Garamond'] mb-2 text-[#D4AF37]">
-                  {t(gamme.nameKey)}
+                  {gamme.publicName || t(gamme.nameKey)}
                 </h3>
                 <p className="text-[#A1A1AA] text-sm leading-relaxed mb-4">
                   {t(gamme.descKey)}
@@ -145,7 +157,7 @@ const FleetSection = () => {
             <EnvelopeSimple size={16} weight="duotone" />
           </div>
           <p className="text-sm md:text-[0.9375rem] leading-relaxed text-[#D0BC86]">
-            Pour toute demande de courses non classique : moto, autocar, bus, limousine, véhicule de collection, contactez-nous ou faites-nous une demande par mail.
+            {t('specialRideRequest')}
           </p>
         </div>
       </div>
