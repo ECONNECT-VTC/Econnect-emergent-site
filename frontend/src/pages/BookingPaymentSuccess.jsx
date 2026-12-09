@@ -31,8 +31,11 @@ const BookingPaymentSuccess = () => {
         if (sessionId) {
           const response = await confirmBookingPayment(bookingId, sessionId);
           setBooking(response.booking);
-          setVerificationState(response.verified ? 'success' : 'pending');
-          if (!response.verified) {
+          const initialPaymentComplete = response.verified
+            || response.payment_status === 'partially_paid'
+            || response.booking?.payment_status === 'partially_paid';
+          setVerificationState(initialPaymentComplete ? 'success' : 'pending');
+          if (!initialPaymentComplete) {
             setError('Votre paiement est encore en cours de vérification. La réservation reste visible dans votre espace client.');
           }
           return;

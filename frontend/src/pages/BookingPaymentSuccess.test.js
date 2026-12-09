@@ -85,4 +85,39 @@ describe('BookingPaymentSuccess', () => {
       state: { fromBookingSuccess: true },
     }));
   });
+
+  it('treats a paid deposit as a confirmed initial payment', async () => {
+    mockConfirmBookingPayment.mockResolvedValueOnce({
+      verified: false,
+      payment_status: 'partially_paid',
+      booking: {
+        id: 'booking_1',
+        client_id: 'u1',
+        client_name: 'Client Test',
+        client_email: 'client@test.com',
+        pickup_address: 'Paris',
+        dropoff_address: 'CDG',
+        pickup_date: '20/06/2026',
+        pickup_time: '10:30',
+        transfer_type: 'simple',
+        status: 'QUOTE_ACCEPTED',
+        payment_status: 'partially_paid',
+        estimated_price: 25.5,
+        paid_amount: 5.1,
+        remaining_amount: 20.4,
+        created_at: '2026-06-04T20:00:00Z',
+      },
+    });
+
+    await act(async () => {
+      root.render(<BookingPaymentSuccess />);
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(container.textContent).toContain('Paiement confirmé');
+    expect(container.textContent).toContain('Acompte payé : 5.10 €');
+    expect(container.textContent).toContain('Solde restant : 20.40 €');
+  });
 });

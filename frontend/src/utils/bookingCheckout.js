@@ -50,6 +50,18 @@ export const createCheckoutSession = async (payload) => {
   return response.data;
 };
 
+export const resumeBookingCheckout = async (bookingId, lang = 'fr') => {
+  const response = await axios.post(
+    `${API_URL}/api/bookings/${bookingId}/checkout/resume`,
+    {
+      success_path: `/${lang}/booking/confirmation`,
+      cancel_path: `/${lang}/booking/cancel`,
+    },
+    { withCredentials: true }
+  );
+  return response.data;
+};
+
 export const confirmBookingPayment = async (bookingId, sessionId) => {
   const response = await axios.post(
     `${API_URL}/api/bookings/${bookingId}/confirm-payment`,

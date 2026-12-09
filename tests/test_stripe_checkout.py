@@ -183,6 +183,81 @@ class TestStripeCheckoutFlow(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(create_kwargs["line_items"][0]["price_data"]["unit_amount"], 1900)
         self.assertEqual(create_kwargs["metadata"]["payment_scope"], "deposit")
 
+    async def test_resume_booking_checkout_reuses_open_session(self):
+        bookings = InMemoryBookingsCollection()
+        booking_id = "booking_resume"
+        await bookings.insert_one({
+            "id": booking_id,
+            "client_id": "u1",
+            "client_email": "client@test.com",
+            "status": "DRAFT",
+            "payment_status": "pending",
+            "payment_method": "cash",
+            "estimated_price": 25.50,
+            "stripe_checkout_session_id": "cs_open",
+        })
+        fake_db = SimpleNamespace(bookings=bookings)
+        payload = server.BookingCheckoutResumeRequest()
+
+        with patch.object(server, "db", fake_db), \
+             patch.object(server, "STRIPE_SECRET_KEY", "sk_test_123"), \
+             patch.object(server, "STRIPE_PUBLISHABLE_KEY", "pk_test_123"), \
+             patch.object(server, "get_current_user", AsyncMock(return_value={"id": "u1", "email": "client@test.com"})), \
+             patch.object(server.stripe.checkout.Session, "retrieve", return_value={
+                 "id": "cs_open",
+                 "status": "open",
+                 "url": "https://checkout.stripe.com/c/pay/cs_open",
+             }), \
+             patch.object(server.stripe.checkout.Session, "create") as create_session:
+            result = await server.resume_booking_checkout(booking_id, payload, request=object())
+
+        self.assertEqual(result.session_id, "cs_open")
+        self.assertEqual(result.checkout_url, "https://checkout.stripe.com/c/pay/cs_open")
+        create_session.assert_not_called()
+
+    async def test_resume_booking_checkout_replaces_expired_session_on_same_booking(self):
+        bookings = InMemoryBookingsCollection()
+        booking_id = "booking_expired"
+        await bookings.insert_one({
+            "id": booking_id,
+            "client_id": "u1",
+            "client_email": "client@test.com",
+            "pickup_address": "Paris",
+            "dropoff_address": "Roissy",
+            "status": "DRAFT",
+            "payment_status": "pending",
+            "payment_method": "cash",
+            "estimated_price": 25.50,
+            "stripe_checkout_session_id": "cs_expired",
+        })
+        fake_db = SimpleNamespace(bookings=bookings)
+
+        with patch.object(server, "db", fake_db), \
+             patch.object(server, "STRIPE_SECRET_KEY", "sk_test_123"), \
+             patch.object(server, "STRIPE_PUBLISHABLE_KEY", "pk_test_123"), \
+             patch.object(server, "get_current_user", AsyncMock(return_value={"id": "u1", "email": "client@test.com"})), \
+             patch.object(server.stripe.checkout.Session, "retrieve", return_value={
+                 "id": "cs_expired",
+                 "status": "expired",
+             }), \
+             patch.object(server.stripe.checkout.Session, "create", return_value={
+                 "id": "cs_new",
+                 "url": "https://checkout.stripe.com/c/pay/cs_new",
+             }) as create_session:
+            result = await server.resume_booking_checkout(
+                booking_id,
+                server.BookingCheckoutResumeRequest(),
+                request=object(),
+            )
+
+        self.assertEqual(result.session_id, "cs_new")
+        self.assertEqual(bookings.docs[booking_id]["stripe_checkout_session_id"], "cs_new")
+        self.assertEqual(len(bookings.docs), 1)
+        create_kwargs = create_session.call_args.kwargs
+        self.assertEqual(create_kwargs["line_items"][0]["price_data"]["unit_amount"], 510)
+        self.assertEqual(create_kwargs["metadata"]["booking_id"], booking_id)
+        self.assertEqual(create_kwargs["metadata"]["payment_scope"], "deposit")
+
     async def test_mark_booking_paid_is_idempotent(self):
         bookings = InMemoryBookingsCollection()
         booking_id = "booking_1"
