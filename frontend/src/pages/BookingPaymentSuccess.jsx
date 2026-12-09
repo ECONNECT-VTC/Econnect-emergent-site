@@ -4,6 +4,7 @@ import axios from 'axios';
 import { CheckCircle, CircleNotch, EnvelopeSimple, Receipt, WarningCircle } from '@phosphor-icons/react';
 import API_URL from '@/config';
 import { clearBookingCheckoutDraft, confirmBookingPayment } from '@/utils/bookingCheckout';
+import { trackBookingConversion } from '@/utils/googleAds';
 import { formatBookingReference } from '../utils/bookingReference';
 
 const BookingPaymentSuccess = () => {
@@ -35,6 +36,7 @@ const BookingPaymentSuccess = () => {
             || response.payment_status === 'partially_paid'
             || response.booking?.payment_status === 'partially_paid';
           setVerificationState(initialPaymentComplete ? 'success' : 'pending');
+          if (initialPaymentComplete) trackBookingConversion(response.booking?.id || bookingId);
           if (!initialPaymentComplete) {
             setError('Votre paiement est encore en cours de vérification. La réservation reste visible dans votre espace client.');
           }
@@ -43,7 +45,9 @@ const BookingPaymentSuccess = () => {
 
         const response = await axios.get(`${API_URL}/api/bookings/${bookingId}`, { withCredentials: true });
         setBooking(response.data);
-        setVerificationState(response.data?.payment_status === 'paid' ? 'success' : 'pending');
+        const initialPaymentComplete = ['paid', 'partially_paid'].includes(response.data?.payment_status);
+        setVerificationState(initialPaymentComplete ? 'success' : 'pending');
+        if (initialPaymentComplete) trackBookingConversion(response.data?.id || bookingId);
       } catch (err) {
         setError(err?.response?.data?.detail || 'Réservation introuvable.');
         setVerificationState('error');
