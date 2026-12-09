@@ -179,4 +179,46 @@ describe('ClientBookings invoice visibility', () => {
 
     expect(container.textContent).toContain('En attente de paiement');
   });
+
+  it('shows draft checkout bookings as awaiting payment and offers to finish the deposit', async () => {
+    await renderWithBookings([{
+      id: 'booking-pending',
+      pickup_date: '23/07/2026',
+      pickup_time: '08:30',
+      pickup_address: 'Bordeaux',
+      dropoff_address: 'Mérignac',
+      status: 'DRAFT',
+      payment_status: 'pending',
+      payment_method: 'cash',
+      estimated_price: 25.5,
+      remaining_amount: 25.5,
+      stripe_checkout_session_id: 'cs_pending',
+    }]);
+
+    expect(container.textContent).toContain('En attente de paiement');
+    expect(container.textContent).toContain('Réservation créée — acompte à finaliser');
+    expect(container.textContent).toContain('5.10 € à payer maintenant par carte');
+    expect(container.textContent).toContain('20.40 € resteront à régler');
+    expect(container.textContent).toContain('Finaliser mon paiement');
+  });
+
+  it('includes an initially pending draft in the payment-pending filter', async () => {
+    await renderWithBookings([{
+      id: 'booking-filtered',
+      pickup_date: '24/07/2026',
+      pickup_time: '09:30',
+      pickup_address: 'Paris',
+      dropoff_address: 'Orly',
+      status: 'DRAFT',
+      payment_status: 'pending',
+      estimated_price: 50,
+      stripe_checkout_session_id: 'cs_pending_2',
+    }]);
+
+    const filterButton = [...container.querySelectorAll('button')]
+      .find((button) => button.textContent === 'Paiement en attente');
+    await act(async () => filterButton.click());
+
+    expect(container.textContent).toContain('Finaliser mon paiement');
+  });
 });

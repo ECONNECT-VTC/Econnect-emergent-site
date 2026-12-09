@@ -405,6 +405,10 @@ class BookingCheckoutResponse(BaseModel):
     session_id: str
     publishable_key: Optional[str] = None
 
+class BookingCheckoutResumeRequest(BaseModel):
+    success_path: Optional[str] = "/fr/booking/confirmation"
+    cancel_path: Optional[str] = "/fr/booking/cancel"
+
 class BookingPaymentConfirmationRequest(BaseModel):
     session_id: str
 
@@ -5180,6 +5184,114 @@ async def create_booking_checkout(booking: BookingCheckoutCreate, request: Reque
         checkout_url=_stripe_value(session, "url"),
         session_id=_stripe_value(session, "id"),
         publishable_key=STRIPE_PUBLISHABLE_KEY
+    )
+
+@api_router.post("/bookings/{booking_id}/checkout/resume", response_model=BookingCheckoutResponse)
+async def resume_booking_checkout(
+    booking_id: str,
+    payload: BookingCheckoutResumeRequest,
+    request: Request,
+):
+    _ensure_stripe_configured()
+    user = await get_current_user(request)
+    booking = await db.bookings.find_one({"id": booking_id}, {"_id": 0})
+    if not booking:
+        raise HTTPException(status_code=404, detail="Réservation non trouvée")
+    if booking.get("client_id") != user["id"]:
+        raise HTTPException(status_code=403, detail="Accès refusé à cette réservation")
+    if (
+        normalize_booking_status(booking.get("status")) != "DRAFT"
+        or normalize_payment_status_code(booking.get("payment_status")) != "pending"
+    ):
+        raise HTTPException(status_code=409, detail="Cette réservation ne nécessite plus de paiement initial")
+
+    try:
+        estimated_price = round_amount(float(booking.get("estimated_price")))
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="Le montant estimé de la réservation est indisponible")
+    if estimated_price <= 0:
+        raise HTTPException(status_code=400, detail="Le montant estimé de la réservation est invalide")
+
+    existing_session_id = booking.get("stripe_checkout_session_id")
+    if existing_session_id:
+        try:
+            existing_session = stripe.checkout.Session.retrieve(existing_session_id)
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=f"Impossible de vérifier la session Stripe: {exc}")
+
+        existing_status = _normalized_stripe_value(existing_session, "status")
+        if existing_status == "complete":
+            updated_booking, _ = await _mark_booking_paid(existing_session)
+            if updated_booking and updated_booking.get("payment_status") in {"paid", "partially_paid"}:
+                raise HTTPException(status_code=409, detail="Le paiement initial a déjà été finalisé")
+        if existing_status == "open":
+            checkout_url = _stripe_value(existing_session, "url")
+            if checkout_url:
+                return BookingCheckoutResponse(
+                    booking_id=booking_id,
+                    checkout_url=checkout_url,
+                    session_id=existing_session_id,
+                    publishable_key=STRIPE_PUBLISHABLE_KEY,
+                )
+
+        if existing_status != "expired":
+            raise HTTPException(status_code=409, detail="La session de paiement ne peut pas être reprise")
+
+    payment_method = normalize_payment_method_code(booking.get("payment_method")) or "cb"
+    charge_amount = _get_checkout_charge_amount(estimated_price, payment_method)
+    success_url = _safe_frontend_url(
+        payload.success_path,
+        "/fr/booking/confirmation",
+        [("booking_id", booking_id), ("session_id", "{CHECKOUT_SESSION_ID}")],
+    )
+    cancel_url = _safe_frontend_url(
+        payload.cancel_path,
+        "/fr/booking/cancel",
+        [("booking_id", booking_id)],
+    )
+    try:
+        session = stripe.checkout.Session.create(
+            mode="payment",
+            payment_method_types=["card"],
+            line_items=[{
+                "quantity": 1,
+                "price_data": {
+                    "currency": "eur",
+                    "unit_amount": int(round(charge_amount * 100)),
+                    "product_data": {
+                        "name": f"Réservation VTC #{booking_short_reference(booking_id)}",
+                        "description": f"{booking.get('pickup_address')} → {booking.get('dropoff_address')}",
+                    },
+                },
+            }],
+            customer_email=user["email"],
+            metadata={
+                "booking_id": booking_id,
+                "client_id": user["id"],
+                "payment_method": payment_method,
+                "payment_scope": "deposit" if _is_deposit_payment_method(payment_method) else "full",
+            },
+            success_url=success_url,
+            cancel_url=cancel_url,
+            idempotency_key=f"booking-resume-{booking_id}-{existing_session_id or 'initial'}",
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Impossible de créer la session Stripe: {exc}")
+
+    session_id = _stripe_value(session, "id")
+    checkout_url = _stripe_value(session, "url")
+    if not session_id or not checkout_url:
+        raise HTTPException(status_code=502, detail="Stripe n'a pas retourné une session de paiement valide")
+
+    await db.bookings.update_one(
+        {"id": booking_id},
+        {"$set": {"stripe_checkout_session_id": session_id}},
+    )
+    return BookingCheckoutResponse(
+        booking_id=booking_id,
+        checkout_url=checkout_url,
+        session_id=session_id,
+        publishable_key=STRIPE_PUBLISHABLE_KEY,
     )
 
 @api_router.get("/bookings/my", response_model=List[BookingResponse])

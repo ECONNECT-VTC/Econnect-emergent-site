@@ -17,6 +17,8 @@ import { getClientFacingDriverName } from '../../utils/driverDisplay';
 import { COURSE_STATUS_STYLES, isStatusAtOrAfter, normalizeCourseStatus, statusEquals } from '../../utils/courseWorkflow';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { translateCourseStatus, translateDashboard } from '@/utils/dashboardTranslations';
+import { normalizePaymentMethod } from '@/utils/paymentUtils';
+import { resumeBookingCheckout } from '@/utils/bookingCheckout';
 
 const parseError = (error) => {
   const detail = error?.response?.data?.detail;
@@ -45,6 +47,7 @@ const ClientBookings = () => {
   const [editForm, setEditForm] = useState({});
   const editMap = useBookingFormMap(editForm, setEditForm);
   const [editSubmitting, setEditSubmitting] = useState(false);
+  const [paymentSubmittingId, setPaymentSubmittingId] = useState('');
 
   const fetchBookings = async () => {
     try {
@@ -119,12 +122,47 @@ const ClientBookings = () => {
     }
   };
 
-  const isAwaitingPaymentBooking = (booking) => (
+  const isInitialPaymentPending = (booking) => (
     booking?.payment_status === 'pending'
-    && !statusEquals(booking?.status, 'DRAFT')
-    && !statusEquals(booking?.status, 'QUOTE_SENT')
-    && !statusEquals(booking?.status, 'cancelled')
+    && statusEquals(booking?.status, 'DRAFT')
+    && Boolean(booking?.stripe_checkout_session_id)
   );
+
+  const isAwaitingPaymentBooking = (booking) => (
+    isInitialPaymentPending(booking)
+    || (
+      booking?.payment_status === 'pending'
+      && !statusEquals(booking?.status, 'DRAFT')
+      && !statusEquals(booking?.status, 'QUOTE_SENT')
+      && !statusEquals(booking?.status, 'cancelled')
+    )
+  );
+
+  const finalizePayment = async (booking) => {
+    setPaymentSubmittingId(booking.id);
+    setError('');
+    try {
+      const checkout = await resumeBookingCheckout(booking.id, lang);
+      const destination = new URL(checkout.checkout_url);
+      if (
+        destination.protocol !== 'https:'
+        || !['checkout.stripe.com', 'buy.stripe.com'].includes(destination.hostname)
+      ) {
+        throw new Error('Lien de paiement Stripe invalide');
+      }
+      window.location.assign(destination.href);
+    } catch (err) {
+      setError(parseError(err));
+      setPaymentSubmittingId('');
+    }
+  };
+
+  const getInitialPaymentAmount = (booking) => {
+    const total = Number(booking?.estimated_price);
+    if (!Number.isFinite(total) || total <= 0) return null;
+    const depositMethod = ['cash', 'virement'].includes(normalizePaymentMethod(booking?.payment_method));
+    return Number((total * (depositMethod ? 0.2 : 1)).toFixed(2));
+  };
 
   const filteredBookings = filter === 'all'
     ? bookings
@@ -143,12 +181,14 @@ const ClientBookings = () => {
   const getPaymentBadge = (paymentStatus) => {
     const styles = {
       pending: 'bg-yellow-500/20 text-yellow-300',
+      partially_paid: 'bg-blue-500/20 text-blue-300',
       paid: 'bg-green-500/20 text-green-300',
       failed: 'bg-red-500/20 text-red-300',
       not_required: 'bg-zinc-500/20 text-zinc-300',
     };
     const labels = {
       pending: dt('pendingPayment'),
+      partially_paid: dt('partialPayment'),
       paid: dt('paid'),
       failed: dt('paymentFailed'),
       not_required: dt('noPayment'),
@@ -228,6 +268,30 @@ const ClientBookings = () => {
                   >
                     {dt('requestCancellation')}
                   </Button>
+                )}
+
+                {isInitialPaymentPending(booking) && (
+                  <div className="mt-4 rounded-lg border border-[#D4AF37]/30 bg-[#D4AF37]/10 p-4">
+                    <p className="text-sm font-medium text-[#F3D67A]">{dt('bookingAwaitingDeposit')}</p>
+                    <p className="mt-1 text-xs text-[#C7B588]">
+                      {getInitialPaymentAmount(booking) != null
+                        ? `${getInitialPaymentAmount(booking).toFixed(2)} € ${dt('paymentDueNow')}`
+                        : dt('paymentDueNow')}
+                    </p>
+                    {['cash', 'virement'].includes(normalizePaymentMethod(booking.payment_method))
+                      && Number.isFinite(Number(booking.estimated_price)) && (
+                        <p className="mt-1 text-xs text-[#A1A1AA]">
+                          {`${(Number(booking.estimated_price) - getInitialPaymentAmount(booking)).toFixed(2)} € ${dt('remainingAfterDeposit')}`}
+                        </p>
+                      )}
+                    <Button
+                      onClick={() => finalizePayment(booking)}
+                      disabled={paymentSubmittingId === booking.id}
+                      className="mt-3 w-full bg-[#D4AF37] hover:bg-[#F0C74A] text-[#0A0A0A]"
+                    >
+                      {paymentSubmittingId === booking.id ? dt('openingPayment') : dt('finalizePayment')}
+                    </Button>
+                  </div>
                 )}
 
                 <WaitingTimer waiting={booking.waiting} />
