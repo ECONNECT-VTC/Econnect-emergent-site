@@ -37,6 +37,8 @@ describe('BookingPaymentSuccess', () => {
     mockClearBookingCheckoutDraft.mockReset();
     mockConfirmBookingPayment.mockReset();
     mockLink.mockReset();
+    window.gtag = jest.fn();
+    window.sessionStorage.clear();
     mockConfirmBookingPayment.mockResolvedValue({
       verified: true,
       booking: {
@@ -77,6 +79,11 @@ describe('BookingPaymentSuccess', () => {
     expect(mockClearBookingCheckoutDraft).toHaveBeenCalledTimes(1);
     expect(mockConfirmBookingPayment).toHaveBeenCalledWith('booking_1', 'cs_test_1');
     expect(container.textContent).toContain('Paiement confirmé');
+    expect(window.gtag).toHaveBeenCalledWith('event', 'conversion', {
+      send_to: 'AW-18623453589/lFqDCNnRgckdEJWzrbBF',
+      value: 0,
+      currency: 'EUR',
+    });
     expect(container.textContent).toContain('Réservation : #BOOKIN');
     expect(container.textContent).not.toContain('booking_1');
     expect(mockLink).toHaveBeenCalledWith(expect.objectContaining({
@@ -119,5 +126,6 @@ describe('BookingPaymentSuccess', () => {
     expect(container.textContent).toContain('Paiement confirmé');
     expect(container.textContent).toContain('Acompte payé : 5.10 €');
     expect(container.textContent).toContain('Solde restant : 20.40 €');
+    expect(window.gtag).toHaveBeenCalledTimes(1);
   });
 });
