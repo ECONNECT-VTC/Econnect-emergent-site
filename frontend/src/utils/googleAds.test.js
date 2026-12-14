@@ -1,4 +1,4 @@
-import { trackBookingConversion } from './googleAds';
+import { trackBookingConversion, trackQuoteConversion } from './googleAds';
 
 describe('trackBookingConversion', () => {
   beforeEach(() => {
@@ -14,6 +14,26 @@ describe('trackBookingConversion', () => {
       send_to: 'AW-18623453589/lFqDCNnRgckdEJWzrbBF',
       value: 0,
       currency: 'EUR',
+    });
+  });
+
+  describe('trackQuoteConversion', () => {
+    beforeEach(() => {
+      window.gtag = jest.fn();
+    });
+
+    it('tracks a quote request separately from booking conversions', () => {
+      expect(trackQuoteConversion()).toBe(true);
+      expect(window.gtag).toHaveBeenCalledWith('event', 'generate_lead', {
+        lead_type: 'whatsapp_quote',
+        value: 0,
+        currency: 'EUR',
+      });
+    });
+
+    it('does not fail when Google Ads is unavailable', () => {
+      window.gtag = undefined;
+      expect(trackQuoteConversion()).toBe(false);
     });
   });
 
