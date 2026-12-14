@@ -38,3 +38,35 @@
 .stagger-2 { animation-delay: 0.2s; }
 .stagger-3 { animation-delay: 0.3s; }
 .stagger-4 { animation-delay: 0.4s; }
+
+.ads-landing {
+  padding-bottom: 4.75rem;
+}
+
+.ads-input {
+  color-scheme: dark;
+  width: 100%;
+  min-height: 3rem;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 0.75rem;
+  background: #1b1b1b;
+  padding: 0.75rem 0.875rem;
+  color: #fafafa;
+  outline: none;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.ads-input::placeholder {
+  color: #777;
+}
+
+.ads-input:focus {
+  border-color: #d4af37;
+  box-shadow: 0 0 0 3px rgba(212, 175, 55, 0.14);
+}
+
+@media (min-width: 640px) {
+  .ads-landing {
+    padding-bottom: 0;
+  }
+}

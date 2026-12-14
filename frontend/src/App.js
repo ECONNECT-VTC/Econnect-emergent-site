@@ -5,6 +5,7 @@ import DashboardLayout from '@/components/DashboardLayout';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import ForgotPassword from '@/pages/ForgotPassword';
 import LandingPage from '@/pages/LandingPage';
+import AdsLandingPage from '@/pages/AdsLandingPage';
 import BookingTerms from '@/pages/BookingTerms';
 import LegalDocument from '@/pages/LegalDocument';
 import AdminLegalDocuments from '@/pages/admin/AdminLegalDocuments';
@@ -48,6 +49,8 @@ function AppRoutes() {
   return (
     <Routes>
       <Route index element={<LandingPage />} />
+      <Route path="vtc-paris" element={<AdsLandingPage variant="paris" />} />
+      <Route path="vtc-aeroport-paris" element={<AdsLandingPage variant="airport" />} />
       <Route path="conditions-generales" element={<BookingTerms />} />
       <Route path="mentions-legales" element={<LegalDocument kind="legal-notice" />} />
       <Route path="politique-confidentialite" element={<LegalDocument kind="privacy" />} />
@@ -254,12 +257,10 @@ function AppRoutes() {
   );
 }
 
-function LanguageWrapper() {
+function LanguageWrapper({ children }) {
   return (
     <LanguageProvider>
-      <AuthProvider>
-        <AppRoutes />
-      </AuthProvider>
+      <AuthProvider>{children || <AppRoutes />}</AuthProvider>
     </LanguageProvider>
   );
 }
@@ -269,6 +270,8 @@ function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<Navigate to={defaultLangPath} replace />} />
+        <Route path="/vtc-paris" element={<LanguageWrapper><AdsLandingPage variant="paris" /></LanguageWrapper>} />
+        <Route path="/vtc-aeroport-paris" element={<LanguageWrapper><AdsLandingPage variant="airport" /></LanguageWrapper>} />
         <Route path="/:lang/*" element={<LanguageWrapper />} />
       </Routes>
     </BrowserRouter>
