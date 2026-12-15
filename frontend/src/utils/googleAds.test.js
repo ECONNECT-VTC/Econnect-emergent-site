@@ -1,4 +1,4 @@
-import { trackBookingConversion, trackQuoteConversion } from './googleAds';
+import { trackBookingConversion, trackCallConversion, trackQuoteConversion } from './googleAds';
 
 describe('trackBookingConversion', () => {
   beforeEach(() => {
@@ -34,6 +34,15 @@ describe('trackBookingConversion', () => {
     it('does not fail when Google Ads is unavailable', () => {
       window.gtag = undefined;
       expect(trackQuoteConversion()).toBe(false);
+    });
+  });
+
+  it('tracks phone calls as leads', () => {
+    expect(trackCallConversion()).toBe(true);
+    expect(window.gtag).toHaveBeenCalledWith('event', 'generate_lead', {
+      lead_type: 'phone_call',
+      value: 0,
+      currency: 'EUR',
     });
   });
 
