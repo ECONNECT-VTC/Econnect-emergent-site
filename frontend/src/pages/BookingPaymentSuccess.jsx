@@ -91,17 +91,19 @@ const BookingPaymentSuccess = () => {
 
         <div className="mt-6 space-y-3 text-sm text-[#A1A1AA]">
           <p className="flex items-center gap-2"><EnvelopeSimple size={16} className="text-[#D4AF37]" /> Un email de confirmation vous sera envoyé dès validation définitive du paiement.</p>
-          <p className="flex items-center gap-2"><Receipt size={16} className="text-[#D4AF37]" /> Votre réservation apparaît dans votre espace client et devient visible côté admin dès confirmation.</p>
+          <p className="flex items-center gap-2"><Receipt size={16} className="text-[#D4AF37]" /> {booking?.client_id ? 'Votre réservation apparaît dans votre espace client et devient visible côté admin dès confirmation.' : 'Votre réservation est enregistrée sans compte et notre équipe en a reçu les détails.'}</p>
         </div>
 
         <div className="mt-8 flex flex-wrap gap-3">
-          <Link
-            to={`/${lang}/client/bookings`}
-            className="rounded-lg bg-[#D4AF37] px-4 py-2 font-semibold text-[#0A0A0A]"
-            data-testid="booking-success-my-bookings"
-          >
-            Voir mes réservations
-          </Link>
+          {booking?.client_id && (
+            <Link
+              to={`/${lang}/client/bookings`}
+              className="rounded-lg bg-[#D4AF37] px-4 py-2 font-semibold text-[#0A0A0A]"
+              data-testid="booking-success-my-bookings"
+            >
+              Voir mes réservations
+            </Link>
+          )}
           <Link
             to={{ pathname: `/${lang}`, hash: '#reserver' }}
             state={{ fromBookingSuccess: true }}

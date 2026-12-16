@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import axios from 'axios';
 import {
   AirplaneTilt,
   ArrowRight,
@@ -17,12 +18,18 @@ import {
 import { Link } from 'react-router-dom';
 import LogoDisplay from '@/components/LogoDisplay';
 import getPublicAssetUrl from '@/lib/publicAsset';
+import AddressAutocomplete from '@/components/AddressAutocomplete';
+import BookingTermsAcceptance from '@/components/BookingTermsAcceptance';
+import useBookingRoute from '@/hooks/useBookingRoute';
+import useBookingTerms from '@/hooks/useBookingTerms';
+import { bookingCoordinates } from '@/utils/bookingMap';
 import {
+  API_URL,
   CONTACT_PHONE,
   CONTACT_PHONE_DISPLAY,
   WHATSAPP_PHONE,
 } from '@/config';
-import { trackCallConversion, trackQuoteConversion } from '@/utils/googleAds';
+import { trackBookingConversion, trackCallConversion, trackQuoteConversion } from '@/utils/googleAds';
 import {
   Accordion,
   AccordionContent,
@@ -35,12 +42,12 @@ const pages = {
     path: '/vtc-paris',
     eyebrow: 'Chauffeur privé à Paris',
     title: 'VTC à Paris',
-    highlightedTitle: 'Prix fixe & chauffeur en 10 min',
-    description: 'Prix fixe annoncé avant de réserver. Pas de surprise, pas de compteur.',
+    highlightedTitle: 'Prix fixe garanti',
+    description: 'Chauffeur privé à Paris, réservation en ligne sans compte. Calculez votre prix avant de réserver.',
     priceCards: [
-      { route: 'Paris → Orly', price: '59 €', detail: 'Transfert avec prise en charge à Paris' },
-      { route: 'Paris → CDG', price: '69 €', detail: 'Trajet direct, prix annoncé à l’avance' },
-      { route: 'Paris intra-muros', price: 'dès 19 €', detail: 'Déplacement avec chauffeur professionnel' },
+      { route: 'Paris ↔ Orly', price: '60 €', detail: 'Berline · Van 7 places : 110 €' },
+      { route: 'Paris ↔ CDG', price: '70 €', detail: 'Berline · Van 7 places : 110 €' },
+      { route: 'Paris ↔ Disneyland', price: '80 €', detail: 'Berline · Van 7 places : 110 €' },
     ],
     seoTitle: 'VTC Paris : prix fixe et chauffeur privé | Econnect VTC',
     seoDescription: 'Réservez votre VTC à Paris avec un prix fixe annoncé à l’avance. Transferts Orly et CDG, paiement CB et chauffeur professionnel.',
@@ -48,16 +55,30 @@ const pages = {
   airport: {
     path: '/vtc-aeroport-paris',
     eyebrow: 'Transfert aéroport Paris',
-    title: 'VTC Aéroport CDG / Orly',
-    highlightedTitle: 'Prix fixe dès 59 €',
-    description: 'Votre chauffeur vous attend à la sortie avec pancarte. Suivi de vol inclus, 60 min d’attente offerte.',
+    title: 'Transfert aéroport Paris',
+    highlightedTitle: 'Prix fixe dès 60 €',
+    description: 'CDG 70 €, Orly 60 €, Beauvais 180 €. Pancarte, suivi de vol et 60 minutes d’attente offertes.',
     priceCards: [
-      { route: 'Paris → Orly', price: '59 €', detail: 'Accueil et suivi de votre vol' },
-      { route: 'Paris → CDG', price: '69 €', detail: 'Prise en charge à l’adresse de votre choix' },
-      { route: 'Paris → Beauvais', price: '139 €', detail: 'Transfert longue distance à prix fixe' },
+      { route: 'Paris ↔ Orly', price: '60 €', detail: 'Berline · Van 7 places : 110 €' },
+      { route: 'Paris ↔ CDG', price: '70 €', detail: 'Berline · Van 7 places : 110 €' },
+      { route: 'Paris ↔ Beauvais', price: '180 €', detail: 'Berline · Van 7 places : 250 €' },
     ],
     seoTitle: 'VTC aéroport Paris : CDG, Orly, Beauvais | Econnect VTC',
     seoDescription: 'Transfert VTC aéroport depuis Paris vers Orly, CDG et Beauvais. Accueil avec pancarte, suivi de vol et prix fixe.',
+  },
+  disneyland: {
+    path: '/vtc-disneyland-paris',
+    eyebrow: 'Transfert Disney',
+    title: 'Transfert Disneyland Paris',
+    highlightedTitle: 'Prix fixe dès 80 €',
+    description: 'Paris, CDG ou Orly ↔ Disneyland : 80 € en berline, 110 € en Van 7 places, dans les deux sens.',
+    priceCards: [
+      { route: 'Disneyland ↔ Paris', price: '80 €', detail: 'Berline · Van 7 places : 110 €' },
+      { route: 'Disneyland ↔ CDG', price: '80 €', detail: 'Berline · Van 7 places : 110 €' },
+      { route: 'Disneyland ↔ Orly', price: '80 €', detail: 'Berline · Van 7 places : 110 €' },
+    ],
+    seoTitle: 'Transfert Disneyland Paris : prix fixe 80 € | Econnect VTC',
+    seoDescription: 'Transfert VTC Disneyland Paris vers Paris, CDG ou Orly. Prix fixe de 80 € en berline et 110 € en Van 7 places.',
   },
 };
 
@@ -97,7 +118,7 @@ const faqItems = [
   },
   {
     question: 'Comment payer ?',
-    answer: 'Vous pouvez régler par carte bancaire lors de la réservation. Les informations de paiement sont transmises de manière sécurisée.',
+    answer: 'Vous pouvez régler par carte bancaire lors de la réservation ou choisir le paiement en espèces au chauffeur. Aucun compte client n’est obligatoire.',
   },
 ];
 
@@ -161,6 +182,37 @@ const AdsLandingPage = ({ variant = 'paris' }) => {
     passengers: '1',
     name: '',
     phone: '',
+    email: '',
+    paymentMethod: 'cb',
+  });
+  const [routeSummary, setRouteSummary] = useState(null);
+  const [estimates, setEstimates] = useState([]);
+  const [selectedCategory, setSelectedCategory] = useState('');
+  const [quoteLoading, setQuoteLoading] = useState(false);
+  const [bookingLoading, setBookingLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [confirmation, setConfirmation] = useState(null);
+  const consent = useBookingTerms();
+
+  const setPickup = useCallback((pickup) => {
+    setForm((current) => ({ ...current, pickup }));
+  }, []);
+  const setDropoff = useCallback((dropoff) => {
+    setForm((current) => ({ ...current, dropoff }));
+  }, []);
+  const onRouteChange = useCallback((route) => {
+    setRouteSummary(route);
+    setEstimates([]);
+    setSelectedCategory('');
+    setConfirmation(null);
+    setError('');
+  }, []);
+  const bookingRoute = useBookingRoute({
+    pickup: form.pickup,
+    dropoff: form.dropoff,
+    setPickup,
+    setDropoff,
+    onRouteChange,
   });
 
   useEffect(() => {
@@ -175,24 +227,132 @@ const AdsLandingPage = ({ variant = 'paris' }) => {
     + `Heure : ${form.time}\n`
     + `Passagers : ${form.passengers}\n`
     + `Nom : ${form.name}\n`
-    + `Téléphone : ${form.phone}`
+    + `Téléphone : ${form.phone}\n`
+    + `Email : ${form.email}`
   ), [form]);
 
-  const submitQuote = (event) => {
+  const selectedEstimate = estimates.find((estimate) => estimate.category_id === selectedCategory) || null;
+  const quoteError = (err, fallback) => err?.response?.data?.detail
+    || err?.message
+    || fallback;
+
+  const submitQuote = async (event) => {
     event.preventDefault();
-    trackQuoteConversion();
-    window.open(
-      `https://wa.me/${WHATSAPP_PHONE}?text=${encodeURIComponent(whatsappMessage)}`,
-      '_blank',
-      'noopener,noreferrer',
-    );
+    setError('');
+    setConfirmation(null);
+    if (!bookingRoute.geocoded || !routeSummary) {
+      setError('Choisissez les adresses proposées et attendez le calcul du trajet.');
+      return;
+    }
+    const coordinates = bookingCoordinates(bookingRoute.addresses);
+    const params = new URLSearchParams({
+      transfer_type: 'simple',
+      distance_km: String(routeSummary.distanceKm),
+      duration_minutes: String(routeSummary.durationMinutes),
+      pickup_address: form.pickup,
+      dropoff_address: form.dropoff,
+      pickup_lat: String(coordinates.pickup_lat),
+      pickup_lng: String(coordinates.pickup_lng),
+      dropoff_lat: String(coordinates.dropoff_lat),
+      dropoff_lng: String(coordinates.dropoff_lng),
+    });
+    setQuoteLoading(true);
+    try {
+      const { data } = await axios.post(`${API_URL}/api/estimate-price?${params.toString()}`, {}, {
+        withCredentials: true,
+      });
+      const available = (Array.isArray(data) ? data : []).filter((estimate) => (
+        ['berline', 'van'].includes(String(estimate.category_name).toLowerCase())
+        && Number.isFinite(estimate.final_price)
+      ));
+      if (!available.length) throw new Error('Aucun tarif public n’est disponible pour ce trajet.');
+      setEstimates(available);
+      const preferred = Number(form.passengers) > 4
+        ? available.find((estimate) => String(estimate.category_name).toLowerCase() === 'van')
+        : available.find((estimate) => String(estimate.category_name).toLowerCase() === 'berline');
+      setSelectedCategory((preferred || available[0]).category_id);
+      trackQuoteConversion();
+      document.getElementById('prix-vtc')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    } catch (err) {
+      setError(quoteError(err, 'Impossible de calculer le prix pour ce trajet.'));
+    } finally {
+      setQuoteLoading(false);
+    }
   };
 
   const updateField = (event) => {
+    if (event.target.name === 'passengers') {
+      setEstimates([]);
+      setSelectedCategory('');
+      setConfirmation(null);
+    }
     setForm((current) => ({
       ...current,
       [event.target.name]: event.target.value,
     }));
+  };
+
+  const bookOnline = async () => {
+    setError('');
+    setConfirmation(null);
+    const consentError = consent.validate(consent.payload);
+    if (consentError) {
+      setError(consentError);
+      return;
+    }
+    if (!selectedEstimate || !routeSummary || !bookingRoute.geocoded) {
+      setError('Calculez le prix et sélectionnez votre véhicule avant de réserver.');
+      return;
+    }
+    if (!form.name.trim() || !form.phone.trim() || !form.email.trim() || !form.date || !form.time) {
+      setError('Renseignez votre nom, téléphone, email, date et heure.');
+      return;
+    }
+
+    const [year, month, day] = form.date.split('-');
+    const payload = {
+      ...bookingCoordinates(bookingRoute.addresses),
+      ...consent.payload,
+      client_name: form.name.trim(),
+      client_email: form.email.trim(),
+      client_phone: form.phone.trim(),
+      pickup_address: form.pickup,
+      dropoff_address: form.dropoff,
+      pickup_date: `${day}/${month}/${year}`,
+      pickup_time: form.time,
+      transfer_type: 'simple',
+      vehicle_category_id: selectedEstimate.category_id,
+      passenger_count: Number(form.passengers),
+      adult_count: Number(form.passengers),
+      child_count: 0,
+      infant_count: 0,
+      baby_seat_count: 0,
+      booster_seat_count: 0,
+      distance_km: routeSummary.distanceKm,
+      duration_minutes: routeSummary.durationMinutes,
+      estimated_price: selectedEstimate.final_price,
+      payment_method: form.paymentMethod,
+      success_path: '/fr/booking/confirmation',
+      cancel_path: config.path,
+    };
+
+    setBookingLoading(true);
+    try {
+      const { data } = await axios.post(`${API_URL}/api/public/bookings`, payload, {
+        withCredentials: true,
+      });
+      if (data.checkout_url) {
+        window.location.assign(data.checkout_url);
+        return;
+      }
+      setConfirmation(data.booking);
+      trackBookingConversion(data.booking_id);
+    } catch (err) {
+      consent.refreshAfterError(err);
+      setError(quoteError(err, 'Impossible d’enregistrer la réservation. Réessayez ou contactez-nous.'));
+    } finally {
+      setBookingLoading(false);
+    }
   };
 
   const scrollToQuote = () => {
@@ -280,17 +440,37 @@ const AdsLandingPage = ({ variant = 'paris' }) => {
             <div className="mb-5">
               <p className="text-sm font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">Votre trajet</p>
               <h2 className="mt-2 text-3xl font-semibold">Obtenez votre prix fixe</h2>
-              <p className="mt-2 text-sm text-[#AFAFAF]">Réponse immédiate sur WhatsApp, sans engagement.</p>
+              <p className="mt-2 text-sm text-[#AFAFAF]">Calcul immédiat sur cette page, sans engagement.</p>
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
-              <label className="sm:col-span-2">
+              <div className="sm:col-span-2">
                 <span className="mb-2 flex items-center gap-2 text-sm text-[#CFCFCF]"><MapPin size={16} className="text-[#D4AF37]" /> Départ</span>
-                <input required name="pickup" value={form.pickup} onChange={updateField} autoComplete="street-address" placeholder="Adresse de départ" className="ads-input" />
-              </label>
-              <label className="sm:col-span-2">
+                <AddressAutocomplete
+                  required
+                  id="landing-pickup"
+                  value={form.pickup}
+                  onChange={(value) => bookingRoute.changeAddress('pickup', value)}
+                  onSelect={(address) => bookingRoute.selectAddress('pickup', address)}
+                  onFocus={() => bookingRoute.setActiveField('pickup')}
+                  selectedAddress={bookingRoute.addresses.pickup}
+                  placeholder="Adresse de départ"
+                  className="ads-input"
+                />
+              </div>
+              <div className="sm:col-span-2">
                 <span className="mb-2 flex items-center gap-2 text-sm text-[#CFCFCF]"><MapPin size={16} className="text-[#D4AF37]" /> Arrivée</span>
-                <input required name="dropoff" value={form.dropoff} onChange={updateField} placeholder="Aéroport ou destination" className="ads-input" />
-              </label>
+                <AddressAutocomplete
+                  required
+                  id="landing-dropoff"
+                  value={form.dropoff}
+                  onChange={(value) => bookingRoute.changeAddress('dropoff', value)}
+                  onSelect={(address) => bookingRoute.selectAddress('dropoff', address)}
+                  onFocus={() => bookingRoute.setActiveField('dropoff')}
+                  selectedAddress={bookingRoute.addresses.dropoff}
+                  placeholder="Aéroport ou destination"
+                  className="ads-input"
+                />
+              </div>
               <label>
                 <span className="mb-2 flex items-center gap-2 text-sm text-[#CFCFCF]"><CalendarBlank size={16} className="text-[#D4AF37]" /> Date</span>
                 <input required type="date" name="date" value={form.date} onChange={updateField} min={new Date().toISOString().slice(0, 10)} className="ads-input" />
@@ -305,20 +485,87 @@ const AdsLandingPage = ({ variant = 'paris' }) => {
                   {[1, 2, 3, 4, 5, 6, 7].map((count) => <option key={count} value={count}>{count}</option>)}
                 </select>
               </label>
-              <label>
-                <span className="mb-2 block text-sm text-[#CFCFCF]">Nom</span>
-                <input required name="name" value={form.name} onChange={updateField} autoComplete="name" placeholder="Votre nom" className="ads-input" />
-              </label>
-              <label className="sm:col-span-2">
-                <span className="mb-2 block text-sm text-[#CFCFCF]">Téléphone</span>
-                <input required type="tel" name="phone" value={form.phone} onChange={updateField} autoComplete="tel" inputMode="tel" placeholder="06 00 00 00 00" className="ads-input" />
-              </label>
             </div>
-            <button type="submit" className="mt-5 inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#D4AF37] to-[#F3D67A] px-5 font-bold text-[#080808] transition hover:brightness-110">
-              Voir mon prix fixe
+            {bookingRoute.loading && <p role="status" className="mt-4 text-sm text-[#C7B588]">Calcul du trajet…</p>}
+            {bookingRoute.error && <p role="alert" className="mt-4 text-sm text-red-300">{bookingRoute.error}</p>}
+            {error && <p role="alert" className="mt-4 rounded-lg border border-red-400/30 bg-red-950/30 p-3 text-sm text-red-200">{error}</p>}
+            <button type="submit" disabled={quoteLoading || bookingRoute.loading} className="mt-5 inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#D4AF37] to-[#F3D67A] px-5 font-bold text-[#080808] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60">
+              {quoteLoading ? 'Calcul en cours…' : 'Voir mon prix fixe'}
               <ArrowRight size={20} weight="bold" />
             </button>
-            <p className="mt-3 text-center text-xs text-[#8F8F8F]">En continuant, vous ouvrez WhatsApp pour finaliser votre demande.</p>
+            <p className="mt-3 text-center text-xs text-[#8F8F8F]">Le prix est calculé ici avant tout contact.</p>
+
+            {estimates.length > 0 && routeSummary && (
+              <div id="prix-vtc" className="mt-6 border-t border-white/10 pt-6">
+                <p className="text-sm uppercase tracking-[0.2em] text-[#D4AF37]">Votre prix fixe</p>
+                <p className="mt-2 text-sm text-[#AFAFAF]">
+                  {routeSummary.distanceKm.toFixed(1)} km · environ {routeSummary.durationMinutes} min
+                </p>
+                <div className="mt-4 grid gap-3">
+                  {estimates.map((estimate) => {
+                    const selected = estimate.category_id === selectedCategory;
+                    const unavailable = estimate.category_name.toLowerCase() === 'berline' && Number(form.passengers) > 4;
+                    return (
+                      <button
+                        key={estimate.category_id}
+                        type="button"
+                        disabled={unavailable}
+                        onClick={() => setSelectedCategory(estimate.category_id)}
+                        className={`flex items-center justify-between rounded-xl border p-4 text-left transition ${
+                          selected ? 'border-[#D4AF37] bg-[#D4AF37]/10' : 'border-white/10 bg-black/20'
+                        } disabled:cursor-not-allowed disabled:opacity-40`}
+                      >
+                        <span>
+                          <span className="block font-semibold">{estimate.category_name}</span>
+                          <span className="text-xs text-[#AFAFAF]">{unavailable ? '7 passagers maximum avec le Van' : estimate.rate_label}</span>
+                        </span>
+                        <span className="text-2xl font-bold text-[#F3D67A]">{Number(estimate.final_price).toFixed(0)} €</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="mt-5 grid gap-3">
+                  <input required name="name" value={form.name} onChange={updateField} autoComplete="name" placeholder="Nom complet" className="ads-input" />
+                  <input required type="email" name="email" value={form.email} onChange={updateField} autoComplete="email" placeholder="Email" className="ads-input" />
+                  <input required type="tel" name="phone" value={form.phone} onChange={updateField} autoComplete="tel" inputMode="tel" placeholder="Téléphone" className="ads-input" />
+                  <select name="paymentMethod" value={form.paymentMethod} onChange={updateField} className="ads-input" aria-label="Mode de paiement">
+                    <option value="cb">Carte bancaire</option>
+                    <option value="cash">Espèces au chauffeur</option>
+                  </select>
+                  <BookingTermsAcceptance consent={consent} />
+                </div>
+
+                {confirmation ? (
+                  <div role="status" className="mt-4 rounded-xl border border-green-400/30 bg-green-950/30 p-4 text-green-100">
+                    Réservation enregistrée sous la référence <strong>#{confirmation.id.slice(0, 6).toUpperCase()}</strong>. Une confirmation est envoyée par email.
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={bookOnline}
+                    disabled={bookingLoading || !selectedEstimate || !consent.ready}
+                    className="mt-4 inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-[#25D366] px-5 font-bold text-white transition hover:bg-[#20bc5a] disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {bookingLoading ? 'Réservation en cours…' : `Réserver en ligne · ${selectedEstimate ? Number(selectedEstimate.final_price).toFixed(0) : ''} €`}
+                  </button>
+                )}
+                <div className="mt-3 grid grid-cols-2 gap-3">
+                  <a
+                    href={`https://wa.me/${WHATSAPP_PHONE}?text=${encodeURIComponent(whatsappMessage)}`}
+                    onClick={trackQuoteConversion}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#25D366]/40 text-sm font-semibold text-[#62df91]"
+                  >
+                    <WhatsappLogo size={18} weight="fill" /> WhatsApp
+                  </a>
+                  <a href={`tel:${CONTACT_PHONE}`} onClick={trackCallConversion} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/15 text-sm font-semibold">
+                    <Phone size={17} weight="fill" /> Appeler
+                  </a>
+                </div>
+              </div>
+            )}
           </form>
         </div>
       </section>
@@ -368,9 +615,9 @@ const AdsLandingPage = ({ variant = 'paris' }) => {
           </div>
           <div className="mt-10 grid gap-5 md:grid-cols-3">
             {[
-              ['1', 'Réservez en 30 s', 'Indiquez votre trajet, la date et vos coordonnées.'],
-              ['2', 'Recevez confirmation + prix fixe', 'Nous validons rapidement votre prix et votre prise en charge.'],
-              ['3', 'Votre chauffeur arrive', 'Un chauffeur professionnel se présente avec un véhicule propre.'],
+              ['1', 'Indiquez votre trajet', 'Sélectionnez les adresses proposées et vos horaires.'],
+              ['2', 'Choisissez votre prix fixe', 'Comparez immédiatement la Berline et le Van 7 places.'],
+              ['3', 'Réservez sans compte', 'Payez en ligne ou choisissez les espèces au chauffeur.'],
             ].map(([number, title, text]) => (
               <article key={number} className="rounded-2xl border border-white/10 bg-[#151515] p-6">
                 <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#D4AF37] font-bold text-black">{number}</span>

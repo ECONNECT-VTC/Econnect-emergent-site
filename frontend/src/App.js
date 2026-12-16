@@ -51,6 +51,7 @@ function AppRoutes() {
       <Route index element={<LandingPage />} />
       <Route path="vtc-paris" element={<AdsLandingPage variant="paris" />} />
       <Route path="vtc-aeroport-paris" element={<AdsLandingPage variant="airport" />} />
+      <Route path="vtc-disneyland-paris" element={<AdsLandingPage variant="disneyland" />} />
       <Route path="conditions-generales" element={<BookingTerms />} />
       <Route path="mentions-legales" element={<LegalDocument kind="legal-notice" />} />
       <Route path="politique-confidentialite" element={<LegalDocument kind="privacy" />} />
@@ -272,6 +273,7 @@ function App() {
         <Route path="/" element={<Navigate to={defaultLangPath} replace />} />
         <Route path="/vtc-paris" element={<LanguageWrapper><AdsLandingPage variant="paris" /></LanguageWrapper>} />
         <Route path="/vtc-aeroport-paris" element={<LanguageWrapper><AdsLandingPage variant="airport" /></LanguageWrapper>} />
+        <Route path="/vtc-disneyland-paris" element={<LanguageWrapper><AdsLandingPage variant="disneyland" /></LanguageWrapper>} />
         <Route path="/:lang/*" element={<LanguageWrapper />} />
       </Routes>
     </BrowserRouter>
