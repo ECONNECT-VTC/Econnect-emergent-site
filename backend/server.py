@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any, List, Optional, Tuple
 from urllib.parse import urlencode
 from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo
 
 # Third-party
 import bcrypt
@@ -399,11 +400,25 @@ class BookingCheckoutCreate(BookingCreate):
     success_path: Optional[str] = "/fr/booking/confirmation"
     cancel_path: Optional[str] = "/fr/booking/cancel"
 
+class PublicBookingCreate(BookingCreate):
+    client_name: str = Field(min_length=2, max_length=100)
+    client_email: EmailStr
+    client_phone: str = Field(min_length=6, max_length=30)
+    payment_method: str = Field(min_length=2, max_length=30)
+    success_path: Optional[str] = "/fr/booking/confirmation"
+    cancel_path: Optional[str] = "/fr/booking/cancel"
+
 class BookingCheckoutResponse(BaseModel):
     booking_id: str
     checkout_url: str
     session_id: str
     publishable_key: Optional[str] = None
+
+class PublicBookingResponse(BaseModel):
+    booking_id: str
+    booking: BookingResponse
+    checkout_url: Optional[str] = None
+    session_id: Optional[str] = None
 
 class BookingCheckoutResumeRequest(BaseModel):
     success_path: Optional[str] = "/fr/booking/confirmation"
@@ -3901,6 +3916,49 @@ async def send_driver_cancellation_to_admins(booking: dict, driver: dict, reason
     return 1 if sent else 0
 
 
+async def send_public_booking_confirmation(booking: dict) -> bool:
+    client_email = booking.get("client_email")
+    if not client_email:
+        return False
+    price = booking.get("estimated_price")
+    amount_label = f"{float(price):.2f} €" if price is not None else "À confirmer"
+    body_html = f"""
+<p style="margin:0 0 12px 0;">Bonjour <strong>{html_escape(str(booking.get('client_name') or ''))}</strong>,</p>
+<p style="margin:0 0 12px 0;">Votre réservation Econnect VTC a bien été enregistrée. Le paiement s’effectuera en espèces au chauffeur.</p>
+<table cellpadding="0" cellspacing="0" border="0" width="100%" style="font-size:14px;margin-bottom:16px;">
+  <tr><td style="padding:6px 0;color:#A1A1AA;">Référence</td><td style="padding:6px 0;color:#FAFAFA;">{html_escape(booking_short_reference(booking.get('id')))}</td></tr>
+  <tr><td style="padding:6px 0;color:#A1A1AA;">Date</td><td style="padding:6px 0;color:#FAFAFA;">{html_escape(str(booking.get('pickup_date')))} à {html_escape(str(booking.get('pickup_time')))}</td></tr>
+  <tr><td style="padding:6px 0;color:#A1A1AA;">Trajet</td><td style="padding:6px 0;color:#FAFAFA;">{html_escape(str(booking.get('pickup_address')))} → {html_escape(str(booking.get('dropoff_address')))}</td></tr>
+  <tr><td style="padding:6px 0;color:#A1A1AA;">Prix fixe</td><td style="padding:6px 0;color:#D4AF37;">{html_escape(amount_label)}</td></tr>
+</table>
+<p style="margin:0;color:#A1A1AA;">Notre équipe vous contactera si une précision est nécessaire.</p>
+"""
+    return await send_notification_email(
+        client_email,
+        f"Réservation enregistrée #{booking_short_reference(booking.get('id'))} - Econnect VTC",
+        build_email_html(
+            title="Réservation enregistrée",
+            body_html=body_html,
+            cta_label="Contacter Econnect VTC",
+            cta_url=FRONTEND_URL,
+        ),
+        template_key=TEMPLATE_KEY_BOOKING_CREATED,
+        template_params={
+            "CLIENT_NAME": booking.get("client_name"),
+            "BOOKING_ID": booking_short_reference(booking.get("id")),
+            "BOOKING_REFERENCE": booking_short_reference(booking.get("id")),
+            "PICKUP_DATE": booking.get("pickup_date"),
+            "PICKUP_TIME": booking.get("pickup_time"),
+            "PICKUP_ADDRESS": booking.get("pickup_address"),
+            "DROPOFF_ADDRESS": booking.get("dropoff_address"),
+            "DISTANCE_KM": booking.get("distance_km"),
+            "AMOUNT": amount_label,
+            "PAYMENT_MODE": "cash",
+            "BOOKING_URL": FRONTEND_URL,
+        },
+    )
+
+
 async def send_booking_confirmation_to_client(booking: dict):
     attachments = []
     terms_params = {}
@@ -5069,6 +5127,33 @@ def _build_client_booking_doc(
     }
 
 
+def _build_guest_booking_doc(
+    booking: PublicBookingCreate, vehicle_category_name: str, estimated_price: float,
+    terms_consent: dict,
+) -> dict:
+    payment_method = normalize_payment_method_code(booking.payment_method)
+    if payment_method not in {"cb", "cash"}:
+        raise HTTPException(status_code=422, detail="Mode de paiement public invalide.")
+    return {
+        **_build_client_booking_doc(
+            {
+                "id": None,
+                "name": booking.client_name.strip(),
+                "email": booking.client_email,
+                "phone": booking.client_phone.strip(),
+            },
+            booking,
+            vehicle_category_name,
+            terms_consent,
+        ),
+        "client_id": None,
+        "estimated_price": estimated_price,
+        "payment_method": payment_method,
+        "payment_mode": "deferred" if payment_method == "cash" else "immediate",
+        "source": "ads_landing",
+    }
+
+
 async def resolve_vehicle_category_name(category_ref: Optional[str]) -> Optional[str]:
     if category_ref is None:
         return None
@@ -5184,6 +5269,181 @@ async def create_booking_checkout(booking: BookingCheckoutCreate, request: Reque
         checkout_url=_stripe_value(session, "url"),
         session_id=_stripe_value(session, "id"),
         publishable_key=STRIPE_PUBLISHABLE_KEY
+    )
+
+
+def _validate_public_pickup_schedule(pickup_date: str, pickup_time: str, now: Optional[datetime] = None) -> None:
+    try:
+        pickup_at = datetime.strptime(
+            f"{pickup_date} {pickup_time}",
+            "%d/%m/%Y %H:%M",
+        ).replace(tzinfo=ZoneInfo("Europe/Paris"))
+    except ValueError:
+        raise HTTPException(status_code=422, detail="La date ou l'heure de prise en charge est invalide.")
+    current = (now or datetime.now(timezone.utc)).astimezone(ZoneInfo("Europe/Paris"))
+    if pickup_at <= current:
+        raise HTTPException(status_code=422, detail="Choisissez une date et une heure de prise en charge futures.")
+
+
+async def _prepare_public_booking(
+    booking: PublicBookingCreate,
+    terms_consent: dict,
+) -> tuple[dict, PriceEstimate]:
+    require_booking_coordinates(booking)
+    if booking.transfer_type != "simple":
+        raise HTTPException(status_code=422, detail="Les réservations publiques concernent uniquement les transferts simples.")
+    _validate_public_pickup_schedule(booking.pickup_date, booking.pickup_time)
+    if not booking.vehicle_category_id:
+        raise HTTPException(status_code=422, detail="Sélectionnez une gamme de véhicule.")
+
+    route = await calculate_map_route(MapRouteRequest(
+        pickup=MapPosition(lat=booking.pickup_lat, lng=booking.pickup_lng),
+        dropoff=MapPosition(lat=booking.dropoff_lat, lng=booking.dropoff_lng),
+    ))
+    route_result = route["routes"][0]
+    distance_km = round(route_result["distance"] / 1000, 3)
+    duration_minutes = round(route_result["duration"] / 60, 2)
+    estimates = await calculate_price_estimates(
+        distance_km=distance_km,
+        duration_minutes=duration_minutes,
+        transfer_type=booking.transfer_type,
+        pickup_address=booking.pickup_address,
+        dropoff_address=booking.dropoff_address,
+        pickup_lat=booking.pickup_lat,
+        pickup_lng=booking.pickup_lng,
+        dropoff_lat=booking.dropoff_lat,
+        dropoff_lng=booking.dropoff_lng,
+    )
+    selected = next((item for item in estimates if item.category_id == booking.vehicle_category_id), None)
+    if selected is None:
+        raise HTTPException(status_code=422, detail="La gamme de véhicule sélectionnée n'est plus disponible.")
+
+    category = await db.vehicle_categories.find_one(
+        {"id": booking.vehicle_category_id, "is_active": True}, {"_id": 0}
+    )
+    if not category:
+        raise HTTPException(status_code=422, detail="La gamme de véhicule sélectionnée n'est plus disponible.")
+    max_passengers = category.get("max_passengers")
+    if max_passengers and booking.passenger_count > int(max_passengers):
+        raise HTTPException(
+            status_code=422,
+            detail=f"Cette gamme accueille au maximum {int(max_passengers)} passagers.",
+        )
+
+    booking.distance_km = distance_km
+    booking.duration_minutes = duration_minutes
+    booking_doc = _build_guest_booking_doc(
+        booking,
+        selected.category_name,
+        selected.final_price,
+        terms_consent,
+    )
+    return booking_doc, selected
+
+
+async def _enforce_public_booking_limits(request: Request) -> None:
+    now = datetime.now(timezone.utc)
+    timestamp = int(now.timestamp())
+    identity = request.client.host if request.client else "unknown"
+    identity_hash = hashlib.sha256(f"{JWT_SECRET}:public-booking:{identity}".encode()).hexdigest()
+    limits = (
+        ("public-booking-minute", identity_hash, 60, 5),
+        ("public-booking-day", identity_hash, 86400, 30),
+        ("public-booking-global-day", "all", 86400, 2000),
+    )
+    for scope, value, window, limit in limits:
+        bucket = timestamp // window
+        counter_id = f"{scope}:{value}:{bucket}"
+        try:
+            await db.public_booking_limits.update_one(
+                {"_id": counter_id},
+                {"$inc": {"count": 1}, "$setOnInsert": {"expires_at": now + timedelta(days=2)}},
+                upsert=True,
+            )
+            counter = await db.public_booking_limits.find_one({"_id": counter_id}, {"count": 1})
+        except PyMongoError:
+            logger.error("Public booking limiter unavailable")
+            raise HTTPException(status_code=503, detail="Protection des réservations indisponible. Réessayez.")
+        if not counter or counter.get("count", 0) > limit:
+            retry = window - timestamp % window
+            raise HTTPException(
+                status_code=429,
+                detail="Trop de réservations. Réessayez plus tard.",
+                headers={"Retry-After": str(retry)},
+            )
+
+
+@api_router.post("/public/bookings", response_model=PublicBookingResponse)
+async def create_public_booking(booking: PublicBookingCreate, request: Request):
+    await _enforce_public_booking_limits(request)
+    terms_consent = await _record_booking_terms_consent(booking)
+    booking_doc, _ = await _prepare_public_booking(booking, terms_consent)
+    payment_method = booking_doc["payment_method"]
+    booking_doc.pop("_id", None)
+
+    if payment_method == "cash":
+        booking_doc["status"] = "QUOTE_ACCEPTED"
+        await db.bookings.insert_one(booking_doc)
+        await _notify_admin_booking_alert(booking_doc, "new_booking")
+        try:
+            await send_public_booking_confirmation(booking_doc)
+        except Exception as exc:
+            logger.error("Failed to send public booking confirmation for %s: %s", booking_doc["id"], exc)
+        return PublicBookingResponse(
+            booking_id=booking_doc["id"],
+            booking=BookingResponse(**booking_doc),
+        )
+
+    _ensure_stripe_configured()
+    await db.bookings.insert_one(booking_doc)
+    try:
+        session = stripe.checkout.Session.create(
+            mode="payment",
+            payment_method_types=["card"],
+            line_items=[{
+                "quantity": 1,
+                "price_data": {
+                    "currency": "eur",
+                    "unit_amount": int(round(float(booking_doc["estimated_price"]) * 100)),
+                    "product_data": {
+                        "name": f"Réservation VTC #{booking_short_reference(booking_doc['id'])}",
+                        "description": f"{booking_doc['pickup_address']} → {booking_doc['dropoff_address']}",
+                    },
+                },
+            }],
+            customer_email=booking_doc["client_email"],
+            metadata={
+                "booking_id": booking_doc["id"],
+                "client_id": "",
+                "payment_method": "cb",
+                "payment_scope": "full",
+                "source": "landing",
+            },
+            success_url=_safe_frontend_url(
+                booking.success_path,
+                "/fr/booking/confirmation",
+                [("booking_id", booking_doc["id"]), ("session_id", "{CHECKOUT_SESSION_ID}")],
+            ),
+            cancel_url=_safe_frontend_url(
+                booking.cancel_path,
+                "/fr/booking/cancel",
+                [("booking_id", booking_doc["id"])],
+            ),
+        )
+    except Exception as exc:
+        await db.bookings.update_one({"id": booking_doc["id"]}, {"$set": {"payment_status": "failed"}})
+        raise HTTPException(status_code=502, detail=f"Impossible de créer la session Stripe: {exc}")
+
+    await db.bookings.update_one(
+        {"id": booking_doc["id"]},
+        {"$set": {"stripe_checkout_session_id": _stripe_value(session, "id")}},
+    )
+    booking_doc["stripe_checkout_session_id"] = _stripe_value(session, "id")
+    return PublicBookingResponse(
+        booking_id=booking_doc["id"],
+        booking=BookingResponse(**booking_doc),
+        checkout_url=_stripe_value(session, "url"),
+        session_id=_stripe_value(session, "id"),
     )
 
 @api_router.post("/bookings/{booking_id}/checkout/resume", response_model=BookingCheckoutResponse)
@@ -5408,8 +5668,17 @@ async def _mark_booking_paid(session: dict) -> Tuple[Optional[dict], bool]:
 
         enrich_booking_payment_tracking(booking)
 
+        if booking and booking.get("source") == "ads_landing":
+            await _notify_admin_booking_alert(booking, "new_booking")
         if booking and booking.get("client_email"):
-            await send_booking_confirmation_to_client(booking)
+            try:
+                await send_booking_confirmation_to_client(booking)
+            except Exception as exc:
+                logger.error(
+                    "Failed to send booking payment confirmation for %s: %s",
+                    booking_id,
+                    exc,
+                )
         return booking, True
 
     latest_booking = await db.bookings.find_one({"id": booking_id}, {"_id": 0})
@@ -5425,11 +5694,14 @@ async def confirm_booking_payment(
     request: Request
 ):
     _ensure_stripe_configured()
-    user = await get_current_user(request)
     booking = await db.bookings.find_one({"id": booking_id}, {"_id": 0})
     if not booking:
         raise HTTPException(status_code=404, detail="Réservation non trouvée")
-    if booking.get("client_id") != user["id"]:
+    if booking.get("client_id"):
+        user = await get_current_user(request)
+        if booking.get("client_id") != user["id"]:
+            raise HTTPException(status_code=403, detail="Accès refusé à cette réservation")
+    elif booking.get("stripe_checkout_session_id") != payload.session_id:
         raise HTTPException(status_code=403, detail="Accès refusé à cette réservation")
 
     try:
@@ -5467,6 +5739,26 @@ async def _handle_checkout_session_completed(session: dict):
     await _mark_booking_paid(session)
 
 
+async def _handle_checkout_session_expired(session: dict) -> None:
+    booking_id = (_stripe_value(session, "metadata") or {}).get("booking_id")
+    session_id = _stripe_value(session, "id")
+    if not booking_id or not session_id:
+        return
+    await db.bookings.update_one(
+        {
+            "id": booking_id,
+            "source": "ads_landing",
+            "payment_status": "pending",
+            "stripe_checkout_session_id": session_id,
+        },
+        {"$set": {
+            "payment_status": "failed",
+            "status": "cancelled",
+            "cancellation_reason": "Session de paiement Stripe expirée",
+        }},
+    )
+
+
 @api_router.post("/stripe/webhook")
 async def stripe_webhook(request: Request):
     _ensure_stripe_configured()
@@ -5490,6 +5782,8 @@ async def stripe_webhook(request: Request):
         if _stripe_value(event, "type") != "checkout.session.completed":
             if (_stripe_value(session, "metadata") or {}).get("payment_scope") == "supplementary":
                 await reconcile_checkout(db, session)
+            elif _stripe_value(event, "type") == "checkout.session.expired":
+                await _handle_checkout_session_expired(session)
         else:
             await _handle_checkout_session_completed(session)
 
@@ -7278,17 +7572,88 @@ async def delete_admin_vehicle(vehicle_id: str, request: Request):
 
 # ==================== PRICE ESTIMATION ROUTE ====================
 
-@api_router.post("/estimate-price", response_model=List[PriceEstimate])
-async def estimate_price(
+FIXED_TRANSFER_FARES = {
+    frozenset(("paris", "cdg")): {"Berline": 70.0, "Van": 110.0},
+    frozenset(("paris", "orly")): {"Berline": 60.0, "Van": 110.0},
+    frozenset(("paris", "beauvais")): {"Berline": 180.0, "Van": 250.0},
+    frozenset(("paris", "disneyland")): {"Berline": 80.0, "Van": 110.0},
+    frozenset(("cdg", "disneyland")): {"Berline": 80.0, "Van": 110.0},
+    frozenset(("orly", "disneyland")): {"Berline": 80.0, "Van": 110.0},
+}
+
+
+def _haversine_km(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
+    radius_km = 6371.0
+    d_lat = math.radians(lat2 - lat1)
+    d_lng = math.radians(lng2 - lng1)
+    value = (
+        math.sin(d_lat / 2) ** 2
+        + math.cos(math.radians(lat1)) * math.cos(math.radians(lat2))
+        * math.sin(d_lng / 2) ** 2
+    )
+    return radius_km * 2 * math.atan2(math.sqrt(value), math.sqrt(1 - value))
+
+
+def _transfer_zone(address: Optional[str], lat: Optional[float], lng: Optional[float]) -> Optional[str]:
+    points = (
+        ("disneyland", 48.8674, 2.7836, 10.0),
+        ("beauvais", 49.4544, 2.1128, 8.0),
+        ("cdg", 49.0097, 2.5479, 9.0),
+        ("orly", 48.7262, 2.3652, 7.0),
+        ("paris", 48.8566, 2.3522, 16.0),
+    )
+    if lat is not None and lng is not None:
+        for zone, zone_lat, zone_lng, radius in points:
+            if _haversine_km(lat, lng, zone_lat, zone_lng) <= radius:
+                return zone
+        return None
+
+    text = unicodedata.normalize("NFKD", str(address or "")).encode("ASCII", "ignore").decode("ASCII").lower()
+    text_terms = (
+        ("disneyland", "disneyland"),
+        ("beauvais", "beauvais"),
+        ("charles de gaulle", "cdg"),
+        ("roissy", "cdg"),
+        ("orly", "orly"),
+    )
+    for term, zone in text_terms:
+        if term in text:
+            return zone
+    if "paris" in text:
+        return "paris"
+    return None
+
+
+def _fixed_transfer_fare(
+    category_name: str,
+    pickup_address: Optional[str],
+    dropoff_address: Optional[str],
+    pickup_lat: Optional[float],
+    pickup_lng: Optional[float],
+    dropoff_lat: Optional[float],
+    dropoff_lng: Optional[float],
+) -> Optional[float]:
+    pickup_zone = _transfer_zone(pickup_address, pickup_lat, pickup_lng)
+    dropoff_zone = _transfer_zone(dropoff_address, dropoff_lat, dropoff_lng)
+    if not pickup_zone or not dropoff_zone or pickup_zone == dropoff_zone:
+        return None
+    fares = FIXED_TRANSFER_FARES.get(frozenset((pickup_zone, dropoff_zone)))
+    normalized_category = normalize_category_name(category_name)
+    return fares.get(normalized_category) if fares else None
+
+
+async def calculate_price_estimates(
     distance_km: float = 0,
     duration_minutes: float = 0,
     transfer_type: str = "simple",
     disposition_hours: Optional[float] = None,
-):
-    """
-    Calculate price estimates for all vehicle categories.
-    Standard transfers are based on distance; disposition transfers use hourly rates.
-    """
+    pickup_address: Optional[str] = None,
+    dropoff_address: Optional[str] = None,
+    pickup_lat: Optional[float] = None,
+    pickup_lng: Optional[float] = None,
+    dropoff_lat: Optional[float] = None,
+    dropoff_lng: Optional[float] = None,
+) -> List[PriceEstimate]:
     if transfer_type not in {"simple", "retour", "disposition"} or not math.isfinite(distance_km) or not 0 <= distance_km <= 5000 or not math.isfinite(duration_minutes) or not 0 <= duration_minutes <= 10080:
         raise HTTPException(422, "Paramètres de tarification invalides.")
     if disposition_hours is not None and (not math.isfinite(disposition_hours) or disposition_hours <= 0):
@@ -7353,7 +7718,11 @@ async def estimate_price(
     estimates = []
     for cat in categories:
         base_price = distance_km * cat["price_per_km"]
-        final_price = max(base_price, cat["min_fare"])
+        fixed_fare = _fixed_transfer_fare(
+            cat["name"], pickup_address, dropoff_address,
+            pickup_lat, pickup_lng, dropoff_lat, dropoff_lng,
+        ) if transfer_type == "simple" else None
+        final_price = fixed_fare if fixed_fare is not None else max(base_price, cat["min_fare"])
         total_base_price = base_price * multiplier
         total_final_price = final_price * multiplier
         total_min_fare = cat["min_fare"] * multiplier
@@ -7367,12 +7736,35 @@ async def estimate_price(
             final_price=round(total_final_price, 2),
             min_fare=round(total_min_fare, 2),
             price_per_km=cat["price_per_km"],
-            pricing_basis="distance",
+            pricing_basis="fixed" if fixed_fare is not None else "distance",
             disposition_hours=None,
-            rate_label=f"{cat['price_per_km']:.2f}€/km" + (" · aller-retour" if transfer_type == "retour" else ""),
+            rate_label=(
+                "Forfait fixe"
+                if fixed_fare is not None
+                else f"{cat['price_per_km']:.2f}€/km" + (" · aller-retour" if transfer_type == "retour" else "")
+            ),
         ))
 
     return estimates
+
+
+@api_router.post("/estimate-price", response_model=List[PriceEstimate])
+async def estimate_price(
+    distance_km: float = 0,
+    duration_minutes: float = 0,
+    transfer_type: str = "simple",
+    disposition_hours: Optional[float] = None,
+    pickup_address: Optional[str] = None,
+    dropoff_address: Optional[str] = None,
+    pickup_lat: Optional[float] = None,
+    pickup_lng: Optional[float] = None,
+    dropoff_lat: Optional[float] = None,
+    dropoff_lng: Optional[float] = None,
+):
+    return await calculate_price_estimates(
+        distance_km, duration_minutes, transfer_type, disposition_hours,
+        pickup_address, dropoff_address, pickup_lat, pickup_lng, dropoff_lat, dropoff_lng,
+    )
 
 # ==================== FINANCIAL ROUTES ====================
 
@@ -7916,6 +8308,7 @@ app.include_router(api_router)
 @app.on_event("startup")
 async def startup_event():
     await db.map_request_limits.create_index("expires_at", expireAfterSeconds=0)
+    await db.public_booking_limits.create_index("expires_at", expireAfterSeconds=0)
     # Create indexes
     await db.users.create_index("email", unique=True)
     await db.users.create_index("id", unique=True)
