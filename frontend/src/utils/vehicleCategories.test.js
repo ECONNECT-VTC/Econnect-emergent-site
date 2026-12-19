@@ -160,7 +160,7 @@ describe('vehicleCategories utils', () => {
 
   it('returns the public image urls for known admin/public categories', () => {
     expect(getVehicleCategoryImageUrl('Berline')).toBe('/photo/chr.png');
-    expect(getVehicleCategoryImageUrl('Luxe', 'https://cdn.example.test/luxe.png')).toBe('/photo/Range_rover.png');
+    expect(getVehicleCategoryImageUrl('Luxe', 'https://cdn.example.test/luxe.png')).toBe('https://cdn.example.test/luxe.png');
     expect(getVehicleCategoryImageUrl('Autre', 'https://cdn.example.test/custom.png')).toBe('https://cdn.example.test/custom.png');
   });
 });

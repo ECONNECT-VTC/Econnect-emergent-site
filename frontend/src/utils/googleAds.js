@@ -1,21 +1,20 @@
 const GOOGLE_ADS_BOOKING_CONVERSION = 'AW-18623453589/lFqDCNnRgckdEJWzrbBF';
 
-const trackLeadConversion = (leadType) => {
+const trackContactClick = (eventName) => {
   if (typeof window === 'undefined' || typeof window.gtag !== 'function') {
     return false;
   }
 
-  window.gtag('event', 'generate_lead', {
-    lead_type: leadType,
-    value: 0,
-    currency: 'EUR',
+  window.gtag('event', eventName, {
+    event_category: 'contact',
+    event_label: 'ads_landing',
   });
   return true;
 };
 
-export const trackQuoteConversion = () => trackLeadConversion('whatsapp_quote');
+export const trackWhatsAppClick = () => trackContactClick('whatsapp_click');
 
-export const trackCallConversion = () => trackLeadConversion('phone_call');
+export const trackPhoneClick = () => trackContactClick('phone_click');
 
 export const trackBookingConversion = (bookingId) => {
   if (!bookingId || typeof window === 'undefined' || typeof window.gtag !== 'function') {

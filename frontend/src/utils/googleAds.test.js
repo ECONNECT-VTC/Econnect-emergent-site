@@ -1,4 +1,4 @@
-import { trackBookingConversion, trackCallConversion, trackQuoteConversion } from './googleAds';
+import { trackBookingConversion, trackPhoneClick, trackWhatsAppClick } from './googleAds';
 
 describe('trackBookingConversion', () => {
   beforeEach(() => {
@@ -17,32 +17,21 @@ describe('trackBookingConversion', () => {
     });
   });
 
-  describe('trackQuoteConversion', () => {
-    beforeEach(() => {
-      window.gtag = jest.fn();
-    });
-
-    it('tracks a quote request separately from booking conversions', () => {
-      expect(trackQuoteConversion()).toBe(true);
-      expect(window.gtag).toHaveBeenCalledWith('event', 'generate_lead', {
-        lead_type: 'whatsapp_quote',
-        value: 0,
-        currency: 'EUR',
-      });
-    });
-
-    it('does not fail when Google Ads is unavailable', () => {
-      window.gtag = undefined;
-      expect(trackQuoteConversion()).toBe(false);
-    });
+  it('does not track interactions without a confirmed booking', () => {
+    expect(trackBookingConversion()).toBe(false);
+    expect(window.gtag).not.toHaveBeenCalled();
   });
 
-  it('tracks phone calls as leads', () => {
-    expect(trackCallConversion()).toBe(true);
-    expect(window.gtag).toHaveBeenCalledWith('event', 'generate_lead', {
-      lead_type: 'phone_call',
-      value: 0,
-      currency: 'EUR',
+  it('tracks contact clicks separately from lead conversions', () => {
+    expect(trackWhatsAppClick()).toBe(true);
+    expect(trackPhoneClick()).toBe(true);
+    expect(window.gtag).toHaveBeenNthCalledWith(1, 'event', 'whatsapp_click', {
+      event_category: 'contact',
+      event_label: 'ads_landing',
+    });
+    expect(window.gtag).toHaveBeenNthCalledWith(2, 'event', 'phone_click', {
+      event_category: 'contact',
+      event_label: 'ads_landing',
     });
   });
 

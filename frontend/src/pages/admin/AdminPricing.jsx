@@ -10,6 +10,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Car, PencilSimple, Plus, Trash } from '@phosphor-icons/react';
 import API_URL from '@/config';
 import WaitingRulesEditor from '@/components/WaitingRulesEditor';
+import { parseApiError } from '@/utils/apiErrors';
 import {
   getCategoryDisplayName,
   getVehicleCategoryDisplayName,
@@ -40,6 +41,9 @@ const AdminPricing = () => {
   });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const [selectedImageFile, setSelectedImageFile] = useState(null);
+  const [imagePreviewUrl, setImagePreviewUrl] = useState('');
 
   // --- Tab 2: Mise à disposition ---
   const [dispRates, setDispRates] = useState([]);
@@ -50,9 +54,24 @@ const AdminPricing = () => {
   const [dispEditId, setDispEditId] = useState(null);
   const [dispSubmitting, setDispSubmitting] = useState(false);
 
+  // --- Tab 3: Landing pages ---
+  const [landingPages, setLandingPages] = useState([]);
+  const [landingKey, setLandingKey] = useState('paris');
+  const [landingDraft, setLandingDraft] = useState(null);
+  const [landingSubmitting, setLandingSubmitting] = useState(false);
+  const [landingError, setLandingError] = useState('');
+
   useEffect(() => {
     fetchCategories();
     fetchDispRates();
+    axios.get(`${API_URL}/api/landing-pages`)
+      .then((response) => {
+        setLandingPages(response.data);
+        setLandingDraft(response.data.find((page) => page.key === 'paris') || null);
+      })
+      .catch((fetchError) => {
+        setLandingError(parseApiError(fetchError, 'Impossible de charger les landing pages.'));
+      });
   }, []);
 
   const fetchCategories = async () => {
@@ -91,6 +110,8 @@ const AdminPricing = () => {
       max_luggage: '',
       order: categories.length,
     });
+    setSelectedImageFile(null);
+    setImagePreviewUrl('');
     setError('');
     setIsOpen(true);
   };
@@ -108,6 +129,8 @@ const AdminPricing = () => {
       max_luggage: category.max_luggage ?? '',
       order: category.order
     });
+    setSelectedImageFile(null);
+    setImagePreviewUrl(category.image_url || '');
     setError('');
     setIsOpen(true);
   };
@@ -117,13 +140,37 @@ const AdminPricing = () => {
     setError('');
     setSubmitting(true);
 
+    let uploadedImageUrl = formData.image_url || null;
+    let createdUpload = null;
+    if (selectedImageFile) {
+      setUploadingImage(true);
+      const imageData = new FormData();
+      imageData.append('file', selectedImageFile);
+      try {
+        const response = await axios.post(
+          `${API_URL}/api/admin/vehicle-categories/images`,
+          imageData,
+          { withCredentials: true }
+        );
+        uploadedImageUrl = response.data.url;
+        createdUpload = response.data.url;
+      } catch (uploadError) {
+        setError(parseApiError(uploadError, 'Impossible d’importer cette image.'));
+        setSubmitting(false);
+        setUploadingImage(false);
+        return;
+      } finally {
+        setUploadingImage(false);
+      }
+    }
+
     const payload = {
       name: formData.name,
       display_name: formData.display_name.trim() || null,
       description: formData.description,
       price_per_km: parseFloat(formData.price_per_km),
       min_fare: parseFloat(formData.min_fare),
-      image_url: formData.image_url || null,
+      image_url: uploadedImageUrl,
       max_passengers: parseInt(formData.max_passengers, 10),
       max_luggage: parseInt(formData.max_luggage, 10),
       order: parseInt(formData.order)
@@ -139,12 +186,76 @@ const AdminPricing = () => {
       } else {
         await axios.post(`${API_URL}/api/admin/vehicle-categories`, payload, { withCredentials: true });
       }
+      if (imagePreviewUrl.startsWith('blob:')) URL.revokeObjectURL(imagePreviewUrl);
       setIsOpen(false);
+      setSelectedImageFile(null);
+      setImagePreviewUrl('');
       fetchCategories();
     } catch (err) {
-      setError(err.response?.data?.detail || 'Erreur');
+      if (createdUpload) {
+        await axios.delete(`${API_URL}/api/admin/vehicle-categories/images`, {
+          data: { url: createdUpload },
+          withCredentials: true,
+        }).catch((cleanupError) => console.error('Image cleanup failed:', cleanupError));
+      }
+      setError(parseApiError(err, 'Erreur'));
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleImageUpload = async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    setError('');
+    if (imagePreviewUrl.startsWith('blob:')) URL.revokeObjectURL(imagePreviewUrl);
+    setSelectedImageFile(file);
+    setImagePreviewUrl(URL.createObjectURL(file));
+  };
+
+  const handleCategoryDialogOpenChange = (open) => {
+    if (!open && imagePreviewUrl.startsWith('blob:')) {
+      URL.revokeObjectURL(imagePreviewUrl);
+    }
+    setIsOpen(open);
+  };
+
+  const selectLandingPage = (key) => {
+    setLandingKey(key);
+    const selected = landingPages.find((page) => page.key === key);
+    setLandingDraft(selected
+      ? { ...selected, price_cards: selected.price_cards.map((card) => ({ ...card })) }
+      : null);
+    setLandingError('');
+  };
+
+  const updateLandingCard = (index, field, value) => {
+    setLandingDraft((current) => ({
+      ...current,
+      price_cards: current.price_cards.map((card, cardIndex) => (
+        cardIndex === index ? { ...card, [field]: value } : card
+      )),
+    }));
+  };
+
+  const saveLandingPage = async () => {
+    setLandingError('');
+    setLandingSubmitting(true);
+    try {
+      const response = await axios.put(
+        `${API_URL}/api/admin/landing-pages/${landingKey}`,
+        landingDraft,
+        { withCredentials: true }
+      );
+      setLandingPages((current) => current.map((page) => (
+        page.key === landingKey ? response.data : page
+      )));
+      setLandingDraft(response.data);
+    } catch (saveError) {
+      setLandingError(parseApiError(saveError, 'Impossible d’enregistrer les prix.'));
+    } finally {
+      setLandingSubmitting(false);
     }
   };
 
@@ -249,6 +360,12 @@ const AdminPricing = () => {
         >
           ⏱️ Mise à Disposition
         </button>
+        <button
+          onClick={() => setActiveTab('landings')}
+          className={`px-5 py-2 rounded-lg text-sm font-medium transition-all ${activeTab === 'landings' ? 'bg-[#D4AF37] text-[#0A0A0A]' : 'bg-[#1E1E1E] text-[#A1A1AA] hover:bg-white/10'}`}
+        >
+          🏷️ Landing pages
+        </button>
       </div>
 
       {/* Tab 1: Vehicle categories */}
@@ -256,7 +373,7 @@ const AdminPricing = () => {
         <>
           <div className="flex justify-between items-center mb-6">
             <p className="text-[#A1A1AA]">{categories.length} catégorie(s) de véhicules</p>
-            <Dialog open={isOpen} onOpenChange={setIsOpen}>
+            <Dialog open={isOpen} onOpenChange={handleCategoryDialogOpenChange}>
               <DialogTrigger asChild>
                 <Button
                   onClick={openCreateDialog}
@@ -338,13 +455,35 @@ const AdminPricing = () => {
                     </div>
                   </div>
                   <div>
-                    <Label className="text-[#A1A1AA]">URL Image (optionnel)</Label>
+                    <Label className="text-[#A1A1AA]">Image de la gamme</Label>
+                    <Input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      onChange={handleImageUpload}
+                      disabled={uploadingImage}
+                      className="bg-[#1E1E1E] border-white/10 mt-1 file:text-[#C7B588]"
+                    />
+                    {selectedImageFile && (
+                      <p className="mt-1 text-xs text-[#A1A1AA]">Image prête à être importée lors de l’enregistrement.</p>
+                    )}
+                    <Label className="mt-3 block text-[#A1A1AA]">Ou URL existante (optionnel)</Label>
                     <Input
                       value={formData.image_url}
-                      onChange={(e) => setFormData({ ...formData, image_url: e.target.value })}
+                      onChange={(e) => {
+                        setSelectedImageFile(null);
+                        setImagePreviewUrl(e.target.value);
+                        setFormData({ ...formData, image_url: e.target.value });
+                      }}
                       className="bg-[#1E1E1E] border-white/10"
                       placeholder="https://..."
                     />
+                    {(imagePreviewUrl || formData.image_url) && (
+                      <img
+                        src={imagePreviewUrl || formData.image_url}
+                        alt="Aperçu de la gamme"
+                        className="mt-3 h-32 w-full rounded-lg object-cover"
+                      />
+                    )}
                   </div>
                   <div className="grid grid-cols-2 gap-4">
                     <div>
@@ -526,6 +665,94 @@ const AdminPricing = () => {
                   </div>
                 );
               })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {activeTab === 'landings' && (
+        <div className="glass max-w-5xl rounded-xl p-6">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <h2 className="text-xl font-bold">Prix des landing pages</h2>
+              <p className="mt-1 text-sm text-[#A1A1AA]">Modifiez les montants et les textes « à partir de » sans toucher au code.</p>
+            </div>
+            <div className="w-full sm:w-64">
+              <Label className="text-[#A1A1AA]">Page</Label>
+              <Select value={landingKey} onValueChange={selectLandingPage}>
+                <SelectTrigger className="mt-1 bg-[#1E1E1E] border-white/10">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent className="bg-[#1E1E1E] border-white/10">
+                  <SelectItem value="paris">VTC Paris</SelectItem>
+                  <SelectItem value="airport">VTC Aéroport</SelectItem>
+                  <SelectItem value="disneyland">VTC Disneyland</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          {landingError && (
+            <div className="mt-4 rounded-lg border border-red-500/50 bg-red-500/10 px-4 py-2 text-sm text-red-400">
+              {landingError}
+            </div>
+          )}
+
+          {landingDraft && (
+            <div className="mt-6 space-y-5">
+              <div>
+                <Label className="text-[#A1A1AA]">Titre avec « à partir de »</Label>
+                <Input
+                  value={landingDraft.highlighted_title}
+                  onChange={(e) => setLandingDraft({ ...landingDraft, highlighted_title: e.target.value })}
+                  className="mt-1 bg-[#1E1E1E] border-white/10"
+                />
+              </div>
+              <div>
+                <Label className="text-[#A1A1AA]">Description principale</Label>
+                <Textarea
+                  value={landingDraft.description}
+                  onChange={(e) => setLandingDraft({ ...landingDraft, description: e.target.value })}
+                  className="mt-1 bg-[#1E1E1E] border-white/10"
+                />
+              </div>
+
+              <div className="grid gap-4 md:grid-cols-3">
+                {landingDraft.price_cards.map((card, index) => (
+                  <div key={`${landingKey}-${index}`} className="rounded-xl border border-white/10 bg-[#111] p-4">
+                    <p className="mb-3 font-semibold text-[#D4AF37]">Carte {index + 1}</p>
+                    <div className="space-y-3">
+                      <div>
+                        <Label className="text-[#A1A1AA]">Trajet</Label>
+                        <Input value={card.route} onChange={(e) => updateLandingCard(index, 'route', e.target.value)} className="mt-1 bg-[#1E1E1E] border-white/10" />
+                      </div>
+                      <div>
+                        <Label className="text-[#A1A1AA]">Prix affiché</Label>
+                        <Input value={card.price} onChange={(e) => updateLandingCard(index, 'price', e.target.value)} className="mt-1 bg-[#1E1E1E] border-white/10" />
+                      </div>
+                      <div>
+                        <Label className="text-[#A1A1AA]">Texte secondaire</Label>
+                        <Input value={card.detail} onChange={(e) => updateLandingCard(index, 'detail', e.target.value)} className="mt-1 bg-[#1E1E1E] border-white/10" />
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="grid gap-4 md:grid-cols-2">
+                <div>
+                  <Label className="text-[#A1A1AA]">Titre Google</Label>
+                  <Input value={landingDraft.seo_title} onChange={(e) => setLandingDraft({ ...landingDraft, seo_title: e.target.value })} className="mt-1 bg-[#1E1E1E] border-white/10" />
+                </div>
+                <div>
+                  <Label className="text-[#A1A1AA]">Description Google</Label>
+                  <Textarea value={landingDraft.seo_description} onChange={(e) => setLandingDraft({ ...landingDraft, seo_description: e.target.value })} className="mt-1 bg-[#1E1E1E] border-white/10" />
+                </div>
+              </div>
+
+              <Button onClick={saveLandingPage} disabled={landingSubmitting} className="bg-[#D4AF37] text-[#0A0A0A] hover:bg-[#F0C74A]">
+                {landingSubmitting ? 'Enregistrement...' : 'Enregistrer cette landing page'}
+              </Button>
             </div>
           )}
         </div>
