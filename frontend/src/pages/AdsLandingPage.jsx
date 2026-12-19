@@ -280,6 +280,7 @@ const AdsLandingPage = ({ variant = 'paris' }) => {
       pickup_lng: String(coordinates.pickup_lng),
       dropoff_lat: String(coordinates.dropoff_lat),
       dropoff_lng: String(coordinates.dropoff_lng),
+      landing_page: variant,
     });
     setQuoteLoading(true);
     try {
@@ -358,6 +359,7 @@ const AdsLandingPage = ({ variant = 'paris' }) => {
       payment_method: form.paymentMethod,
       success_path: '/fr/booking/confirmation',
       cancel_path: config.path,
+      landing_page: variant,
     };
 
     setBookingLoading(true);

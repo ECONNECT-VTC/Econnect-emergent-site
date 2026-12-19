@@ -410,6 +410,7 @@ class PublicBookingCreate(BookingCreate):
     client_email: EmailStr
     client_phone: str = Field(min_length=6, max_length=30)
     payment_method: str = Field(min_length=2, max_length=30)
+    landing_page: str = Field(min_length=1, max_length=30)
     success_path: Optional[str] = "/fr/booking/confirmation"
     cancel_path: Optional[str] = "/fr/booking/cancel"
 
@@ -5334,6 +5335,7 @@ async def _prepare_public_booking(
         pickup_lng=booking.pickup_lng,
         dropoff_lat=booking.dropoff_lat,
         dropoff_lng=booking.dropoff_lng,
+        landing_page=booking.landing_page,
     )
     selected = next((item for item in estimates if item.category_id == booking.vehicle_category_id), None)
     if selected is None:
@@ -7703,6 +7705,7 @@ async def update_landing_page_pricing(page_key: str, payload: LandingPagePricing
         raise HTTPException(422, "Identifiant de landing page invalide.")
 
     document = payload.model_dump()
+    build_landing_fixed_fares(document, strict=True)
     await db.landing_page_pricing.update_one(
         {"key": page_key},
         {"$set": document},
@@ -7762,12 +7765,12 @@ async def delete_admin_vehicle(vehicle_id: str, request: Request):
 # ==================== PRICE ESTIMATION ROUTE ====================
 
 FIXED_TRANSFER_FARES = {
-    frozenset(("paris", "cdg")): {"Berline": 70.0, "Van": 110.0},
-    frozenset(("paris", "orly")): {"Berline": 60.0, "Van": 110.0},
+    frozenset(("paris", "cdg")): {"Berline": 60.0, "Van": 110.0},
+    frozenset(("paris", "orly")): {"Berline": 45.0, "Van": 110.0},
     frozenset(("paris", "beauvais")): {"Berline": 180.0, "Van": 250.0},
-    frozenset(("paris", "disneyland")): {"Berline": 80.0, "Van": 110.0},
-    frozenset(("cdg", "disneyland")): {"Berline": 80.0, "Van": 110.0},
-    frozenset(("orly", "disneyland")): {"Berline": 80.0, "Van": 110.0},
+    frozenset(("paris", "disneyland")): {"Berline": 70.0, "Van": 110.0},
+    frozenset(("cdg", "disneyland")): {"Berline": 70.0, "Van": 110.0},
+    frozenset(("orly", "disneyland")): {"Berline": 70.0, "Van": 110.0},
 }
 
 
@@ -7783,7 +7786,11 @@ def _haversine_km(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
     return radius_km * 2 * math.atan2(math.sqrt(value), math.sqrt(1 - value))
 
 
-def _transfer_zone(address: Optional[str], lat: Optional[float], lng: Optional[float]) -> Optional[str]:
+def _transfer_zone(
+    address: Optional[str],
+    lat: Optional[float] = None,
+    lng: Optional[float] = None,
+) -> Optional[str]:
     points = (
         ("disneyland", 48.8674, 2.7836, 10.0),
         ("beauvais", 49.4544, 2.1128, 8.0),
@@ -7802,6 +7809,7 @@ def _transfer_zone(address: Optional[str], lat: Optional[float], lng: Optional[f
         ("disneyland", "disneyland"),
         ("beauvais", "beauvais"),
         ("charles de gaulle", "cdg"),
+        ("cdg", "cdg"),
         ("roissy", "cdg"),
         ("orly", "orly"),
     )
@@ -7821,14 +7829,68 @@ def _fixed_transfer_fare(
     pickup_lng: Optional[float],
     dropoff_lat: Optional[float],
     dropoff_lng: Optional[float],
+    fixed_fares: Optional[dict] = None,
 ) -> Optional[float]:
     pickup_zone = _transfer_zone(pickup_address, pickup_lat, pickup_lng)
     dropoff_zone = _transfer_zone(dropoff_address, dropoff_lat, dropoff_lng)
     if not pickup_zone or not dropoff_zone or pickup_zone == dropoff_zone:
         return None
-    fares = FIXED_TRANSFER_FARES.get(frozenset((pickup_zone, dropoff_zone)))
+    fare_source = FIXED_TRANSFER_FARES if fixed_fares is None else fixed_fares
+    fares = fare_source.get(frozenset((pickup_zone, dropoff_zone)))
     normalized_category = normalize_category_name(category_name)
     return fares.get(normalized_category) if fares else None
+
+def _parse_price_amount(value: str) -> Optional[float]:
+    match = re.search(r"(\d+(?:[.,]\d+)?)\s*€", value or "")
+    return float(match.group(1).replace(",", ".")) if match else None
+
+def _invalid_landing_fare():
+    raise HTTPException(
+        422,
+        "Chaque carte doit contenir un trajet reconnu, un prix Berline positif et un prix Van positif.",
+    )
+
+def build_landing_fixed_fares(page: dict, strict: bool = False) -> dict:
+    fares = {}
+    for card in page["price_cards"]:
+        route_parts = [part.strip() for part in card["route"].split("↔")]
+        if len(route_parts) != 2:
+            if strict:
+                _invalid_landing_fare()
+            continue
+        pickup_zone = _transfer_zone(route_parts[0])
+        dropoff_zone = _transfer_zone(route_parts[1])
+        if not pickup_zone or not dropoff_zone or pickup_zone == dropoff_zone:
+            if strict:
+                _invalid_landing_fare()
+            continue
+
+        category_fares = {}
+        berline_price = _parse_price_amount(card["price"])
+        if berline_price is not None and berline_price > 0:
+            category_fares["Berline"] = berline_price
+
+        van_match = re.search(
+            r"van(?:\s+7\s+places)?\s*:\s*(\d+(?:[.,]\d+)?)\s*€",
+            card["detail"],
+            re.IGNORECASE,
+        )
+        if van_match:
+            van_price = float(van_match.group(1).replace(",", "."))
+            if van_price > 0:
+                category_fares["Van"] = van_price
+
+        if len(category_fares) == 2:
+            fares[frozenset((pickup_zone, dropoff_zone))] = category_fares
+        elif strict:
+            _invalid_landing_fare()
+    return fares
+
+async def get_landing_fixed_fares(page_key: str) -> dict:
+    if page_key not in LANDING_PAGE_DEFAULTS:
+        raise HTTPException(422, "Landing page de tarification invalide.")
+
+    return build_landing_fixed_fares(await get_landing_page_pricing(page_key))
 
 
 async def calculate_price_estimates(
@@ -7842,6 +7904,7 @@ async def calculate_price_estimates(
     pickup_lng: Optional[float] = None,
     dropoff_lat: Optional[float] = None,
     dropoff_lng: Optional[float] = None,
+    landing_page: Optional[str] = None,
 ) -> List[PriceEstimate]:
     if transfer_type not in {"simple", "retour", "disposition"} or not math.isfinite(distance_km) or not 0 <= distance_km <= 5000 or not math.isfinite(duration_minutes) or not 0 <= duration_minutes <= 10080:
         raise HTTPException(422, "Paramètres de tarification invalides.")
@@ -7856,6 +7919,11 @@ async def calculate_price_estimates(
         except Exception as exc:
             logger.warning("Skipping malformed estimate-price vehicle category %s: %s", category.get("id"), exc)
     multiplier = 2 if transfer_type == "retour" else 1
+    fixed_fares = (
+        await get_landing_fixed_fares(landing_page)
+        if landing_page
+        else FIXED_TRANSFER_FARES
+    )
 
     if transfer_type == "disposition":
         if disposition_hours is None or disposition_hours <= 0:
@@ -7904,13 +7972,23 @@ async def calculate_price_estimates(
     if distance_km <= 0:
         raise HTTPException(status_code=400, detail="La distance doit être positive")
 
+    pickup_zone = _transfer_zone(pickup_address, pickup_lat, pickup_lng)
+    dropoff_zone = _transfer_zone(dropoff_address, dropoff_lat, dropoff_lng)
+    fixed_route = (
+        frozenset((pickup_zone, dropoff_zone))
+        if pickup_zone and dropoff_zone and pickup_zone != dropoff_zone
+        else None
+    )
     estimates = []
     for cat in categories:
         base_price = distance_km * cat["price_per_km"]
         fixed_fare = _fixed_transfer_fare(
             cat["name"], pickup_address, dropoff_address,
             pickup_lat, pickup_lng, dropoff_lat, dropoff_lng,
+            fixed_fares,
         ) if transfer_type == "simple" else None
+        if landing_page and fixed_fare is None and fixed_route in FIXED_TRANSFER_FARES:
+            continue
         final_price = fixed_fare if fixed_fare is not None else max(base_price, cat["min_fare"])
         total_base_price = base_price * multiplier
         total_final_price = final_price * multiplier
@@ -7934,6 +8012,9 @@ async def calculate_price_estimates(
             ),
         ))
 
+    if landing_page and not estimates and fixed_route in FIXED_TRANSFER_FARES:
+        raise HTTPException(422, "Ce trajet n’est pas disponible sur cette landing page.")
+
     return estimates
 
 
@@ -7949,10 +8030,12 @@ async def estimate_price(
     pickup_lng: Optional[float] = None,
     dropoff_lat: Optional[float] = None,
     dropoff_lng: Optional[float] = None,
+    landing_page: Optional[str] = None,
 ):
     return await calculate_price_estimates(
         distance_km, duration_minutes, transfer_type, disposition_hours,
         pickup_address, dropoff_address, pickup_lat, pickup_lng, dropoff_lat, dropoff_lng,
+        landing_page,
     )
 
 # ==================== FINANCIAL ROUTES ====================

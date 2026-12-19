@@ -675,7 +675,7 @@ const AdminPricing = () => {
           <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
             <div>
               <h2 className="text-xl font-bold">Prix des landing pages</h2>
-              <p className="mt-1 text-sm text-[#A1A1AA]">Modifiez les montants et les textes « à partir de » sans toucher au code.</p>
+              <p className="mt-1 text-sm text-[#A1A1AA]">Ces montants sont affichés sur la landing page et utilisés pour le calcul de réservation.</p>
             </div>
             <div className="w-full sm:w-64">
               <Label className="text-[#A1A1AA]">Page</Label>
