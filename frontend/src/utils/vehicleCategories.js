@@ -157,13 +157,13 @@ export const getOrderedDispositionCategoryNames = (categories = []) => {
 };
 
 export const getVehicleCategoryImageUrl = (categoryName, fallbackImageUrl = '') => {
+  if (fallbackImageUrl) {
+    return getPublicAssetUrl(fallbackImageUrl);
+  }
+
   const presetImage = getVehicleCategoryPresentation(categoryName)?.image;
   if (presetImage) {
     return getPublicAssetUrl(presetImage);
-  }
-
-  if (fallbackImageUrl) {
-    return getPublicAssetUrl(fallbackImageUrl);
   }
 
   return getPublicAssetUrl('/photo/chr.png');

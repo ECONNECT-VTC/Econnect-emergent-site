@@ -17,7 +17,7 @@ from html import escape as html_escape
 from io import BytesIO
 from pathlib import Path
 from typing import Any, List, Optional, Tuple
-from urllib.parse import urlencode
+from urllib.parse import unquote, urlencode
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
@@ -26,7 +26,8 @@ import bcrypt
 import jwt
 import stripe
 from dotenv import load_dotenv
-from fastapi import APIRouter, FastAPI, HTTPException, Request, Response
+from fastapi import APIRouter, FastAPI, File, HTTPException, Request, Response, UploadFile
+from fastapi.staticfiles import StaticFiles
 from motor.motor_asyncio import AsyncIOMotorClient
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 from pymongo.errors import DuplicateKeyError, PyMongoError
@@ -100,6 +101,9 @@ db = client[db_name]
 JWT_SECRET = os.environ.get('JWT_SECRET', secrets.token_hex(32))
 JWT_ALGORITHM = "HS256"
 FRONTEND_URL = os.environ.get("FRONTEND_URL", "http://localhost:3000").rstrip("/")
+UPLOADS_DIR = Path(os.environ.get("UPLOADS_DIR", ROOT_DIR / "uploads"))
+VEHICLE_CATEGORY_UPLOADS_DIR = UPLOADS_DIR / "vehicle-categories"
+VEHICLE_CATEGORY_UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
 STRIPE_SECRET_KEY = os.environ.get("STRIPE_SECRET_KEY")
 STRIPE_WEBHOOK_SECRET = os.environ.get("STRIPE_WEBHOOK_SECRET")
 STRIPE_PUBLISHABLE_KEY = os.environ.get("STRIPE_PUBLISHABLE_KEY")
@@ -137,6 +141,7 @@ def get_cors_origins() -> List[str]:
 
 # Create the main app
 app = FastAPI(title="Econnect VTC API")
+app.mount("/uploads", StaticFiles(directory=str(UPLOADS_DIR)), name="uploads")
 
 app.add_middleware(
     CORSMiddleware,
@@ -563,6 +568,22 @@ class VehicleCategoryUpdate(BaseModel):
     image_url: Optional[str] = None
     is_active: Optional[bool] = None
     order: Optional[int] = None
+
+class LandingPriceCard(BaseModel):
+    route: str = Field(min_length=1, max_length=100)
+    price: str = Field(min_length=1, max_length=30)
+    detail: str = Field(min_length=1, max_length=240)
+
+class LandingPagePricing(BaseModel):
+    key: str
+    highlighted_title: str = Field(min_length=1, max_length=120)
+    description: str = Field(min_length=1, max_length=500)
+    seo_title: str = Field(min_length=1, max_length=180)
+    seo_description: str = Field(min_length=1, max_length=320)
+    price_cards: List[LandingPriceCard] = Field(min_length=3, max_length=3)
+
+class UploadedVehicleImageDelete(BaseModel):
+    url: str = Field(min_length=1, max_length=1000)
 
 class PriceEstimate(BaseModel):
     category_id: str
@@ -7504,22 +7525,190 @@ async def update_vehicle_category(category_id: str, category: VehicleCategoryUpd
     if not existing:
         raise HTTPException(status_code=404, detail="Catégorie non trouvée")
 
-    update_data = {k: v for k, v in category.model_dump().items() if v is not None}
+    update_data = category.model_dump(exclude_unset=True)
+    nullable_fields = {
+        "display_name",
+        "has_wifi",
+        "max_passengers",
+        "max_luggage",
+        "image_url",
+    }
+    invalid_null_fields = [
+        field
+        for field, value in update_data.items()
+        if value is None and field not in nullable_fields
+    ]
+    if invalid_null_fields:
+        raise HTTPException(422, "Les champs obligatoires ne peuvent pas être vidés.")
     if update_data:
         await db.vehicle_categories.update_one({"id": category_id}, {"$set": update_data})
+        if "image_url" in update_data and existing.get("image_url") != update_data["image_url"]:
+            await delete_unreferenced_vehicle_image(existing.get("image_url"))
 
     updated = await db.vehicle_categories.find_one({"id": category_id}, {"_id": 0})
     return VehicleCategory(**updated)
+
+def get_uploaded_vehicle_image_filename(image_url: Optional[str]) -> Optional[str]:
+    path = unquote(urlsplit(str(image_url or "")).path)
+    prefix = "/uploads/vehicle-categories/"
+    if not path.startswith(prefix):
+        return None
+
+    filename = path.removeprefix(prefix)
+    if not re.fullmatch(r"[0-9a-f]{32}\.(?:jpg|png|webp)", filename):
+        return None
+    return filename
+
+async def delete_unreferenced_vehicle_image(image_url: Optional[str]) -> bool:
+    filename = get_uploaded_vehicle_image_filename(image_url)
+    if not filename:
+        return False
+
+    categories = db.vehicle_categories.find(
+        {"image_url": {"$ne": None}},
+        {"image_url": 1},
+    )
+    async for category in categories:
+        if get_uploaded_vehicle_image_filename(category.get("image_url")) == filename:
+            return False
+
+    target = VEHICLE_CATEGORY_UPLOADS_DIR / filename
+    if target.parent.resolve() != VEHICLE_CATEGORY_UPLOADS_DIR.resolve() or not target.is_file():
+        return False
+    try:
+        target.unlink()
+    except OSError:
+        logger.warning("Unable to delete uploaded vehicle image %s", target)
+        return False
+    return True
+
+@api_router.post("/admin/vehicle-categories/images")
+async def upload_vehicle_category_image(request: Request, file: UploadFile = File(...)):
+    await require_admin(request)
+
+    extension_by_type = {
+        "image/jpeg": ".jpg",
+        "image/png": ".png",
+        "image/webp": ".webp",
+    }
+    extension = extension_by_type.get(file.content_type)
+    if not extension:
+        raise HTTPException(415, "Format d’image non pris en charge. Utilisez JPG, PNG ou WebP.")
+
+    content = await file.read()
+    if not content:
+        raise HTTPException(422, "Le fichier image est vide.")
+    if len(content) > 5 * 1024 * 1024:
+        raise HTTPException(413, "L’image ne doit pas dépasser 5 Mo.")
+    valid_signature = (
+        (extension == ".jpg" and content.startswith(b"\xff\xd8\xff"))
+        or (extension == ".png" and content.startswith(b"\x89PNG\r\n\x1a\n"))
+        or (
+            extension == ".webp"
+            and content.startswith(b"RIFF")
+            and content[8:12] == b"WEBP"
+        )
+    )
+    if not valid_signature:
+        raise HTTPException(422, "Le contenu du fichier ne correspond pas à une image valide.")
+
+    filename = f"{uuid.uuid4().hex}{extension}"
+    destination = VEHICLE_CATEGORY_UPLOADS_DIR / filename
+    destination.write_bytes(content)
+    public_base = os.environ.get("BACKEND_URL", str(request.base_url)).rstrip("/")
+    return {"url": f"{public_base}/uploads/vehicle-categories/{filename}"}
+
+@api_router.delete("/admin/vehicle-categories/images")
+async def delete_unassigned_vehicle_category_image(
+    payload: UploadedVehicleImageDelete,
+    request: Request,
+):
+    await require_admin(request)
+    deleted = await delete_unreferenced_vehicle_image(payload.url)
+    return {"deleted": deleted}
 
 @api_router.delete("/admin/vehicle-categories/{category_id}")
 async def delete_vehicle_category(category_id: str, request: Request):
     await require_admin(request)
 
+    category = await db.vehicle_categories.find_one({"id": category_id}, {"_id": 0})
+    if not category:
+        raise HTTPException(status_code=404, detail="Catégorie non trouvée")
+
     result = await db.vehicle_categories.delete_one({"id": category_id})
     if result.deleted_count == 0:
         raise HTTPException(status_code=404, detail="Catégorie non trouvée")
 
+    await delete_unreferenced_vehicle_image(category.get("image_url"))
     return {"message": "Catégorie supprimée"}
+
+LANDING_PAGE_DEFAULTS = {
+    "paris": {
+        "key": "paris",
+        "highlighted_title": "Prix fixe garanti",
+        "description": "Chauffeur privé à Paris, réservation en ligne sans compte. Calculez votre prix avant de réserver.",
+        "seo_title": "VTC Paris : prix fixe et chauffeur privé | Econnect VTC",
+        "seo_description": "Réservez votre VTC à Paris avec un prix fixe annoncé à l’avance. Transferts Orly et CDG, paiement CB et chauffeur professionnel.",
+        "price_cards": [
+            {"route": "Paris ↔ Orly", "price": "45 €", "detail": "Berline · Van 7 places : 110 €"},
+            {"route": "Paris ↔ CDG", "price": "60 €", "detail": "Berline · Van 7 places : 110 €"},
+            {"route": "Paris ↔ Disneyland", "price": "70 €", "detail": "Berline · Van 7 places : 110 €"},
+        ],
+    },
+    "airport": {
+        "key": "airport",
+        "highlighted_title": "Prix fixe dès 45 €",
+        "description": "CDG 60 €, Orly 45 €, Beauvais 180 €. Pancarte, suivi de vol et 60 minutes d’attente offertes.",
+        "seo_title": "VTC aéroport Paris : CDG, Orly, Beauvais | Econnect VTC",
+        "seo_description": "Transfert VTC aéroport depuis Paris vers Orly, CDG et Beauvais. Accueil avec pancarte, suivi de vol et prix fixe.",
+        "price_cards": [
+            {"route": "Paris ↔ Orly", "price": "45 €", "detail": "Berline · Van 7 places : 110 €"},
+            {"route": "Paris ↔ CDG", "price": "60 €", "detail": "Berline · Van 7 places : 110 €"},
+            {"route": "Paris ↔ Beauvais", "price": "180 €", "detail": "Berline · Van 7 places : 250 €"},
+        ],
+    },
+    "disneyland": {
+        "key": "disneyland",
+        "highlighted_title": "Prix fixe dès 70 €",
+        "description": "Paris, CDG ou Orly ↔ Disneyland : 70 € en berline, 110 € en Van 7 places, dans les deux sens.",
+        "seo_title": "Transfert Disneyland Paris : prix fixe 70 € | Econnect VTC",
+        "seo_description": "Transfert VTC Disneyland Paris vers Paris, CDG ou Orly. Prix fixe de 70 € en berline et 110 € en Van 7 places.",
+        "price_cards": [
+            {"route": "Disneyland ↔ Paris", "price": "70 €", "detail": "Berline · Van 7 places : 110 €"},
+            {"route": "Disneyland ↔ CDG", "price": "70 €", "detail": "Berline · Van 7 places : 110 €"},
+            {"route": "Disneyland ↔ Orly", "price": "70 €", "detail": "Berline · Van 7 places : 110 €"},
+        ],
+    },
+}
+
+async def get_landing_page_pricing(page_key: str) -> dict:
+    default = LANDING_PAGE_DEFAULTS.get(page_key)
+    if not default:
+        raise HTTPException(404, "Landing page non trouvée")
+    stored = await db.landing_page_pricing.find_one({"key": page_key}, {"_id": 0})
+    return LandingPagePricing(**{**default, **(stored or {})}).model_dump()
+
+@api_router.get("/landing-pages", response_model=List[LandingPagePricing])
+async def list_landing_page_pricing():
+    return [await get_landing_page_pricing(key) for key in LANDING_PAGE_DEFAULTS]
+
+@api_router.get("/landing-pages/{page_key}", response_model=LandingPagePricing)
+async def read_landing_page_pricing(page_key: str):
+    return await get_landing_page_pricing(page_key)
+
+@api_router.put("/admin/landing-pages/{page_key}", response_model=LandingPagePricing)
+async def update_landing_page_pricing(page_key: str, payload: LandingPagePricing, request: Request):
+    await require_admin(request)
+    if page_key not in LANDING_PAGE_DEFAULTS or payload.key != page_key:
+        raise HTTPException(422, "Identifiant de landing page invalide.")
+
+    document = payload.model_dump()
+    await db.landing_page_pricing.update_one(
+        {"key": page_key},
+        {"$set": document},
+        upsert=True,
+    )
+    return document
 
 # ==================== ADMIN FLEET ROUTES ====================
 
@@ -8317,6 +8506,7 @@ async def startup_event():
     await db.bookings.create_index("driver_id")
     await db.bookings.create_index("status")
     await db.vehicle_categories.create_index("id", unique=True)
+    await db.landing_page_pricing.create_index("key", unique=True)
     await db.commission_settings.create_index("id", unique=True)
     await db.invoices.create_index("id", unique=True)
     await db.invoices.create_index("booking_id")

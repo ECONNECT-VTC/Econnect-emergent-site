@@ -45,9 +45,9 @@ const pages = {
     highlightedTitle: 'Prix fixe garanti',
     description: 'Chauffeur privé à Paris, réservation en ligne sans compte. Calculez votre prix avant de réserver.',
     priceCards: [
-      { route: 'Paris ↔ Orly', price: '60 €', detail: 'Berline · Van 7 places : 110 €' },
-      { route: 'Paris ↔ CDG', price: '70 €', detail: 'Berline · Van 7 places : 110 €' },
-      { route: 'Paris ↔ Disneyland', price: '80 €', detail: 'Berline · Van 7 places : 110 €' },
+      { route: 'Paris ↔ Orly', price: '45 €', detail: 'Berline · Van 7 places : 110 €' },
+      { route: 'Paris ↔ CDG', price: '60 €', detail: 'Berline · Van 7 places : 110 €' },
+      { route: 'Paris ↔ Disneyland', price: '70 €', detail: 'Berline · Van 7 places : 110 €' },
     ],
     seoTitle: 'VTC Paris : prix fixe et chauffeur privé | Econnect VTC',
     seoDescription: 'Réservez votre VTC à Paris avec un prix fixe annoncé à l’avance. Transferts Orly et CDG, paiement CB et chauffeur professionnel.',
@@ -56,11 +56,11 @@ const pages = {
     path: '/vtc-aeroport-paris',
     eyebrow: 'Transfert aéroport Paris',
     title: 'Transfert aéroport Paris',
-    highlightedTitle: 'Prix fixe dès 60 €',
-    description: 'CDG 70 €, Orly 60 €, Beauvais 180 €. Pancarte, suivi de vol et 60 minutes d’attente offertes.',
+    highlightedTitle: 'Prix fixe dès 45 €',
+    description: 'CDG 60 €, Orly 45 €, Beauvais 180 €. Pancarte, suivi de vol et 60 minutes d’attente offertes.',
     priceCards: [
-      { route: 'Paris ↔ Orly', price: '60 €', detail: 'Berline · Van 7 places : 110 €' },
-      { route: 'Paris ↔ CDG', price: '70 €', detail: 'Berline · Van 7 places : 110 €' },
+      { route: 'Paris ↔ Orly', price: '45 €', detail: 'Berline · Van 7 places : 110 €' },
+      { route: 'Paris ↔ CDG', price: '60 €', detail: 'Berline · Van 7 places : 110 €' },
       { route: 'Paris ↔ Beauvais', price: '180 €', detail: 'Berline · Van 7 places : 250 €' },
     ],
     seoTitle: 'VTC aéroport Paris : CDG, Orly, Beauvais | Econnect VTC',
@@ -70,15 +70,15 @@ const pages = {
     path: '/vtc-disneyland-paris',
     eyebrow: 'Transfert Disney',
     title: 'Transfert Disneyland Paris',
-    highlightedTitle: 'Prix fixe dès 80 €',
-    description: 'Paris, CDG ou Orly ↔ Disneyland : 80 € en berline, 110 € en Van 7 places, dans les deux sens.',
+    highlightedTitle: 'Prix fixe dès 70 €',
+    description: 'Paris, CDG ou Orly ↔ Disneyland : 70 € en berline, 110 € en Van 7 places, dans les deux sens.',
     priceCards: [
-      { route: 'Disneyland ↔ Paris', price: '80 €', detail: 'Berline · Van 7 places : 110 €' },
-      { route: 'Disneyland ↔ CDG', price: '80 €', detail: 'Berline · Van 7 places : 110 €' },
-      { route: 'Disneyland ↔ Orly', price: '80 €', detail: 'Berline · Van 7 places : 110 €' },
+      { route: 'Disneyland ↔ Paris', price: '70 €', detail: 'Berline · Van 7 places : 110 €' },
+      { route: 'Disneyland ↔ CDG', price: '70 €', detail: 'Berline · Van 7 places : 110 €' },
+      { route: 'Disneyland ↔ Orly', price: '70 €', detail: 'Berline · Van 7 places : 110 €' },
     ],
-    seoTitle: 'Transfert Disneyland Paris : prix fixe 80 € | Econnect VTC',
-    seoDescription: 'Transfert VTC Disneyland Paris vers Paris, CDG ou Orly. Prix fixe de 80 € en berline et 110 € en Van 7 places.',
+    seoTitle: 'Transfert Disneyland Paris : prix fixe 70 € | Econnect VTC',
+    seoDescription: 'Transfert VTC Disneyland Paris vers Paris, CDG ou Orly. Prix fixe de 70 € en berline et 110 € en Van 7 places.',
   },
 };
 
@@ -173,7 +173,7 @@ const updateMetadata = (config) => {
 };
 
 const AdsLandingPage = ({ variant = 'paris' }) => {
-  const config = pages[variant] || pages.paris;
+  const [config, setConfig] = useState(pages[variant] || pages.paris);
   const [form, setForm] = useState({
     pickup: '',
     dropoff: '',
@@ -193,6 +193,31 @@ const AdsLandingPage = ({ variant = 'paris' }) => {
   const [error, setError] = useState('');
   const [confirmation, setConfirmation] = useState(null);
   const consent = useBookingTerms();
+
+  useEffect(() => {
+    const fallback = pages[variant] || pages.paris;
+    setConfig(fallback);
+    const controller = new AbortController();
+
+    axios.get(`${API_URL}/api/landing-pages/${variant}`, { signal: controller.signal })
+      .then(({ data }) => {
+        setConfig({
+          ...fallback,
+          highlightedTitle: data.highlighted_title,
+          description: data.description,
+          seoTitle: data.seo_title,
+          seoDescription: data.seo_description,
+          priceCards: data.price_cards,
+        });
+      })
+      .catch((error) => {
+        if (error?.name !== 'CanceledError' && error?.code !== 'ERR_CANCELED') {
+          console.error('Unable to load landing page pricing:', error);
+        }
+      });
+
+    return () => controller.abort();
+  }, [variant]);
 
   const setPickup = useCallback((pickup) => {
     setForm((current) => ({ ...current, pickup }));
