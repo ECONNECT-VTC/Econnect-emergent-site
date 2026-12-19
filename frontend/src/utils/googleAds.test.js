@@ -1,4 +1,4 @@
-import { trackBookingConversion } from './googleAds';
+import { trackBookingConversion, trackPhoneClick, trackWhatsAppClick } from './googleAds';
 
 describe('trackBookingConversion', () => {
   beforeEach(() => {
@@ -20,6 +20,19 @@ describe('trackBookingConversion', () => {
   it('does not track interactions without a confirmed booking', () => {
     expect(trackBookingConversion()).toBe(false);
     expect(window.gtag).not.toHaveBeenCalled();
+  });
+
+  it('tracks contact clicks separately from lead conversions', () => {
+    expect(trackWhatsAppClick()).toBe(true);
+    expect(trackPhoneClick()).toBe(true);
+    expect(window.gtag).toHaveBeenNthCalledWith(1, 'event', 'whatsapp_click', {
+      event_category: 'contact',
+      event_label: 'ads_landing',
+    });
+    expect(window.gtag).toHaveBeenNthCalledWith(2, 'event', 'phone_click', {
+      event_category: 'contact',
+      event_label: 'ads_landing',
+    });
   });
 
   it('does not mark the booking as tracked when gtag is unavailable', () => {

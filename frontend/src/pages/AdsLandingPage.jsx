@@ -29,7 +29,7 @@ import {
   CONTACT_PHONE_DISPLAY,
   WHATSAPP_PHONE,
 } from '@/config';
-import { trackBookingConversion } from '@/utils/googleAds';
+import { trackBookingConversion, trackPhoneClick, trackWhatsAppClick } from '@/utils/googleAds';
 import {
   Accordion,
   AccordionContent,
@@ -368,6 +368,7 @@ const AdsLandingPage = ({ variant = 'paris' }) => {
           <div className="flex items-center gap-2">
             <a
               href={`tel:${CONTACT_PHONE}`}
+              onClick={trackPhoneClick}
               className="inline-flex min-h-11 items-center gap-2 rounded-full border border-white/15 px-3 text-sm font-semibold text-white transition hover:border-[#D4AF37] hover:text-[#F3D67A] sm:px-5"
               aria-label={`Appeler Econnect VTC au ${CONTACT_PHONE_DISPLAY}`}
             >
@@ -376,6 +377,7 @@ const AdsLandingPage = ({ variant = 'paris' }) => {
             </a>
             <a
               href={`https://wa.me/${WHATSAPP_PHONE}`}
+              onClick={trackWhatsAppClick}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[#25D366] px-3 text-sm font-semibold text-white transition hover:bg-[#20bc5a] sm:px-5"
@@ -413,6 +415,7 @@ const AdsLandingPage = ({ variant = 'paris' }) => {
               </button>
               <a
                 href={`https://wa.me/${WHATSAPP_PHONE}`}
+                onClick={trackWhatsAppClick}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex min-h-14 items-center justify-center gap-2 rounded-full border border-white/15 bg-white/5 px-7 font-semibold transition hover:border-[#25D366]/60 hover:bg-[#25D366]/10"
@@ -549,13 +552,14 @@ const AdsLandingPage = ({ variant = 'paris' }) => {
                 <div className="mt-3 grid grid-cols-2 gap-3">
                   <a
                     href={`https://wa.me/${WHATSAPP_PHONE}?text=${encodeURIComponent(whatsappMessage)}`}
+                    onClick={trackWhatsAppClick}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#25D366]/40 text-sm font-semibold text-[#62df91]"
                   >
                     <WhatsappLogo size={18} weight="fill" /> WhatsApp
                   </a>
-                  <a href={`tel:${CONTACT_PHONE}`} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/15 text-sm font-semibold">
+                  <a href={`tel:${CONTACT_PHONE}`} onClick={trackPhoneClick} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/15 text-sm font-semibold">
                     <Phone size={17} weight="fill" /> Appeler
                   </a>
                 </div>
@@ -667,7 +671,7 @@ const AdsLandingPage = ({ variant = 'paris' }) => {
           <p>© Econnect VTC — Service chauffeur privé à Paris</p>
           <div className="flex flex-wrap justify-center gap-5">
             <Link to="/fr/mentions-legales" className="transition hover:text-[#D4AF37]">Mentions légales</Link>
-            <a href={`tel:${CONTACT_PHONE}`} className="transition hover:text-[#D4AF37]">{CONTACT_PHONE_DISPLAY}</a>
+            <a href={`tel:${CONTACT_PHONE}`} onClick={trackPhoneClick} className="transition hover:text-[#D4AF37]">{CONTACT_PHONE_DISPLAY}</a>
           </div>
         </div>
       </footer>
