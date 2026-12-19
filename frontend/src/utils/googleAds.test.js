@@ -1,4 +1,4 @@
-import { trackBookingConversion, trackCallConversion, trackQuoteConversion } from './googleAds';
+import { trackBookingConversion } from './googleAds';
 
 describe('trackBookingConversion', () => {
   beforeEach(() => {
@@ -17,33 +17,9 @@ describe('trackBookingConversion', () => {
     });
   });
 
-  describe('trackQuoteConversion', () => {
-    beforeEach(() => {
-      window.gtag = jest.fn();
-    });
-
-    it('tracks a quote request separately from booking conversions', () => {
-      expect(trackQuoteConversion()).toBe(true);
-      expect(window.gtag).toHaveBeenCalledWith('event', 'generate_lead', {
-        lead_type: 'whatsapp_quote',
-        value: 0,
-        currency: 'EUR',
-      });
-    });
-
-    it('does not fail when Google Ads is unavailable', () => {
-      window.gtag = undefined;
-      expect(trackQuoteConversion()).toBe(false);
-    });
-  });
-
-  it('tracks phone calls as leads', () => {
-    expect(trackCallConversion()).toBe(true);
-    expect(window.gtag).toHaveBeenCalledWith('event', 'generate_lead', {
-      lead_type: 'phone_call',
-      value: 0,
-      currency: 'EUR',
-    });
+  it('does not track interactions without a confirmed booking', () => {
+    expect(trackBookingConversion()).toBe(false);
+    expect(window.gtag).not.toHaveBeenCalled();
   });
 
   it('does not mark the booking as tracked when gtag is unavailable', () => {
