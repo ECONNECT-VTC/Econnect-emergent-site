@@ -51,6 +51,13 @@ export const CATEGORY_IMAGES = Object.fromEntries(
   VEHICLE_CATEGORY_CONFIG.map(({ backendName, image }) => [backendName, image])
 );
 
+const LEGACY_DEFAULT_IMAGE_URLS = new Set([
+  'https://images.unsplash.com/photo-1555215695-3004980ad54e',
+  'https://images.unsplash.com/photo-1559416523-140ddc3d238c',
+  'https://images.unsplash.com/photo-1563720360172-67b8f3dce741',
+  'https://images.unsplash.com/photo-1560958089-b8a1929cea89',
+]);
+
 export const CATEGORY_DISPLAY_NAMES = Object.fromEntries(
   VEHICLE_CATEGORY_CONFIG.map(({ backendName, displayName }) => [backendName, displayName])
 );
@@ -157,7 +164,9 @@ export const getOrderedDispositionCategoryNames = (categories = []) => {
 };
 
 export const getVehicleCategoryImageUrl = (categoryName, fallbackImageUrl = '') => {
-  if (fallbackImageUrl) {
+  const normalizedFallback = fallbackImageUrl.split('?')[0];
+  const isLegacyDefault = LEGACY_DEFAULT_IMAGE_URLS.has(normalizedFallback);
+  if (fallbackImageUrl && !isLegacyDefault) {
     return getPublicAssetUrl(fallbackImageUrl);
   }
 
