@@ -164,7 +164,15 @@ describe('vehicleCategories utils', () => {
       'Berline',
       'https://images.unsplash.com/photo-1555215695-3004980ad54e?w=400'
     )).toBe('/photo/chr.png');
-    expect(getVehicleCategoryImageUrl('Luxe', 'https://cdn.example.test/luxe.png')).toBe('https://cdn.example.test/luxe.png');
+    expect(getVehicleCategoryImageUrl('Luxe', 'https://cdn.example.test/luxe.png')).toBe('/photo/Range_rover.png');
+    expect(getVehicleCategoryImageUrl(
+      'Luxe',
+      'https://api.econnect-vtc.com/uploads/vehicle-categories/0123456789abcdef0123456789abcdef.webp'
+    )).toBe('https://api.econnect-vtc.com/uploads/vehicle-categories/0123456789abcdef0123456789abcdef.webp');
+    expect(getVehicleCategoryImageUrl(
+      'Luxe',
+      'https://cdn.example.test/luxe.webp?next=/uploads/vehicle-categories/0123456789abcdef0123456789abcdef.webp'
+    )).toBe('/photo/Range_rover.png');
     expect(getVehicleCategoryImageUrl('Autre', 'https://cdn.example.test/custom.png')).toBe('https://cdn.example.test/custom.png');
   });
 });

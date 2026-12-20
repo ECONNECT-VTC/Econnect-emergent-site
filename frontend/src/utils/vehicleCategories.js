@@ -164,13 +164,21 @@ export const getOrderedDispositionCategoryNames = (categories = []) => {
 };
 
 export const getVehicleCategoryImageUrl = (categoryName, fallbackImageUrl = '') => {
+  const presentation = getVehicleCategoryPresentation(categoryName);
   const normalizedFallback = fallbackImageUrl.split('?')[0];
   const isLegacyDefault = LEGACY_DEFAULT_IMAGE_URLS.has(normalizedFallback);
-  if (fallbackImageUrl && !isLegacyDefault) {
+  let imagePathname = '';
+  try {
+    imagePathname = new URL(fallbackImageUrl, 'https://econnect-vtc.local').pathname;
+  } catch {
+    imagePathname = '';
+  }
+  const isUploadedImage = /^\/uploads\/vehicle-categories\/[0-9a-f]{32}\.(?:jpg|png|webp)$/.test(imagePathname);
+  if (fallbackImageUrl && !isLegacyDefault && (!presentation || isUploadedImage)) {
     return getPublicAssetUrl(fallbackImageUrl);
   }
 
-  const presetImage = getVehicleCategoryPresentation(categoryName)?.image;
+  const presetImage = presentation?.image;
   if (presetImage) {
     return getPublicAssetUrl(presetImage);
   }
