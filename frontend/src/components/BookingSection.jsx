@@ -29,7 +29,7 @@ import BookingTermsAcceptance from './BookingTermsAcceptance';
 import { parseApiError } from '@/utils/apiErrors';
 import { addressesFromBooking, bookingCoordinates, isAddress } from '@/utils/bookingMap';
 import { PremiumWifiIcon } from './VehicleFeatureBadges';
-import PassengerDetails, { passengerDetailsError } from './PassengerDetails';
+import PassengerDetails, { normalizePassengerCount, passengerDetailsError } from './PassengerDetails';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useAuth } from '@/contexts/AuthContext';
 import {
@@ -529,11 +529,11 @@ const BookingSection = () => {
     if (draft.time) setTime(draft.time);
     if (draft.transferType) setTransferType(draft.transferType);
     if (draft.selectedCategory) setSelectedCategory(draft.selectedCategory);
-    if (draft.passengerCount) setPassengerCount(String(draft.passengerCount));
-    if (draft.babySeatCount != null) setBabySeatCount(String(draft.babySeatCount));
-    if (draft.childCount != null) setChildCount(String(draft.childCount));
-    if (draft.infantCount != null) setInfantCount(String(draft.infantCount));
-    if (draft.boosterCount != null) setBoosterCount(String(draft.boosterCount));
+    setPassengerCount(normalizePassengerCount(draft.passengerCount, '1', 1));
+    setBabySeatCount(normalizePassengerCount(draft.babySeatCount));
+    setChildCount(normalizePassengerCount(draft.childCount));
+    setInfantCount(normalizePassengerCount(draft.infantCount));
+    setBoosterCount(normalizePassengerCount(draft.boosterCount));
     if (draft.paymentMethod) setPaymentMethod(draft.paymentMethod);
     if (draft.dispositionHours) setDispositionHours(String(draft.dispositionHours));
     if (draft.distanceKm) setDistanceKm(String(draft.distanceKm));
