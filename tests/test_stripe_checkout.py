@@ -130,6 +130,7 @@ class TestStripeCheckoutFlow(unittest.IsolatedAsyncioTestCase):
         with patch.object(server, "db", fake_db), \
              patch.object(server, "STRIPE_SECRET_KEY", "sk_test_123"), \
              patch.object(server, "STRIPE_PUBLISHABLE_KEY", "pk_test_123"), \
+             patch.object(server, "_resolve_client_booking_price", AsyncMock(return_value=95.0)), \
              patch.object(server, "get_current_user", AsyncMock(return_value={"id": "u1", "name": "Client", "email": "client@test.com"})), \
              patch.object(server.stripe.checkout.Session, "create", return_value={"id": "cs_test_1", "url": "https://checkout.stripe.test/1"}) as create_session:
             result = await server.create_booking_checkout(payload, request=object())
@@ -170,6 +171,7 @@ class TestStripeCheckoutFlow(unittest.IsolatedAsyncioTestCase):
         with patch.object(server, "db", fake_db), \
              patch.object(server, "STRIPE_SECRET_KEY", "sk_test_123"), \
              patch.object(server, "STRIPE_PUBLISHABLE_KEY", "pk_test_123"), \
+             patch.object(server, "_resolve_client_booking_price", AsyncMock(return_value=95.0)), \
              patch.object(server, "get_current_user", AsyncMock(return_value={"id": "u1", "name": "Client", "email": "client@test.com"})), \
              patch.object(server.stripe.checkout.Session, "create", return_value={"id": "cs_test_2", "url": "https://checkout.stripe.test/2"}) as create_session:
             result = await server.create_booking_checkout(payload, request=object())

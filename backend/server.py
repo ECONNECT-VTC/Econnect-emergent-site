@@ -7863,6 +7863,47 @@ def _haversine_km(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
     return radius_km * 2 * math.atan2(math.sqrt(value), math.sqrt(1 - value))
 
 
+PARIS_INTRAMURAL_POLYGON = (
+    (48.9005, 2.3200),
+    (48.9010, 2.3690),
+    (48.8975, 2.3950),
+    (48.8780, 2.4120),
+    (48.8500, 2.4140),
+    (48.8330, 2.4010),
+    (48.8185, 2.3710),
+    (48.8145, 2.3480),
+    (48.8200, 2.3220),
+    (48.8345, 2.2580),
+    (48.8460, 2.2460),
+    (48.8730, 2.2760),
+    (48.8880, 2.3010),
+)
+
+CDG_SERVICE_POSTCODES = frozenset(("95700", "93290", "77290", "77990"))
+CDG_SERVICE_POINTS = (
+    (49.0060, 2.5140),  # Roissy-en-France
+    (49.0045, 2.5800),  # Mauregard
+    (49.0665, 2.6160),  # Mitry-Mory
+    (48.9530, 2.5730),  # Tremblay-en-France
+)
+
+
+def _point_in_polygon(lat: float, lng: float, polygon) -> bool:
+    inside = False
+    previous_lat, previous_lng = polygon[-1]
+    for current_lat, current_lng in polygon:
+        crosses_latitude = (current_lat > lat) != (previous_lat > lat)
+        boundary_lng = (
+            (previous_lng - current_lng) * (lat - current_lat)
+            / (previous_lat - current_lat)
+            + current_lng
+        ) if crosses_latitude else None
+        if boundary_lng is not None and lng < boundary_lng:
+            inside = not inside
+        previous_lat, previous_lng = current_lat, current_lng
+    return inside
+
+
 def _transfer_zone(
     address: Optional[str],
     lat: Optional[float] = None,
@@ -7878,11 +7919,21 @@ def _transfer_zone(
     text = unicodedata.normalize("NFKD", str(address or "")).encode("ASCII", "ignore").decode("ASCII").lower()
     address_postcode = re.search(r"(?<!\d)(750(?:0[1-9]|1\d|20))(?!\d)", text)
     normalized_postcode = str(postcode or "").strip()
-    if normalized_postcode or re.search(r"(?<!\d)\d{5}(?!\d)", text):
+    has_postcode = bool(normalized_postcode or re.search(r"(?<!\d)\d{5}(?!\d)", text))
+    if has_postcode:
         if normalized_postcode in {f"750{number:02d}" for number in range(1, 21)} or address_postcode:
             return "paris"
+        if normalized_postcode in CDG_SERVICE_POSTCODES:
+            return "cdg"
 
     if lat is not None and lng is not None:
+        if not has_postcode and _point_in_polygon(lat, lng, PARIS_INTRAMURAL_POLYGON):
+            return "paris"
+        if any(
+            _haversine_km(lat, lng, service_lat, service_lng) <= 3.0
+            for service_lat, service_lng in CDG_SERVICE_POINTS
+        ):
+            return "cdg"
         for zone, zone_lat, zone_lng, radius in points:
             if _haversine_km(lat, lng, zone_lat, zone_lng) <= radius:
                 return zone

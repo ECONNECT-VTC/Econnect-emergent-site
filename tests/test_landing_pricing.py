@@ -167,6 +167,59 @@ def test_only_paris_postcodes_75001_through_75020_match_the_paris_zone():
     ) is None
 
 
+def test_paris_selected_without_a_postcode_uses_intramural_coordinates():
+    assert _fixed_transfer_fare(
+        "Comfort Classique",
+        "Paris, France", "Aéroport Charles de Gaulle CDG, France",
+        48.8566, 2.3522, 49.0097, 2.5479,
+        FIXED_TRANSFER_FARES,
+    ) == 70
+    assert _fixed_transfer_fare(
+        "Berline",
+        "Boulogne-Billancourt, France", "Aéroport Charles de Gaulle CDG, France",
+        48.8355, 2.2410, 49.0097, 2.5479,
+        FIXED_TRANSFER_FARES,
+    ) is None
+
+
+def test_comfort_classique_receives_the_berline_fare():
+    assert _fixed_transfer_fare(
+        "Comfort Classique",
+        "Paris, France", "Disneyland Paris, France",
+        48.8566, 2.3522, 48.8674, 2.7836,
+        FIXED_TRANSFER_FARES,
+    ) == 70
+
+
+@pytest.mark.parametrize(
+    "postcode,lat,lng",
+    [
+        ("95700", 49.0060, 2.5140),
+        ("93290", 48.9530, 2.5730),
+        ("77290", 49.0665, 2.6160),
+        ("77990", 49.0045, 2.5800),
+    ],
+)
+def test_cdg_service_towns_receive_the_fixed_fare(postcode, lat, lng):
+    assert _fixed_transfer_fare(
+        "Comfort Classique",
+        "Paris, France", "Zone CDG sélectionnée",
+        48.8566, 2.3522, lat, lng,
+        FIXED_TRANSFER_FARES,
+        "75001", postcode,
+    ) == 70
+
+
+@pytest.mark.parametrize("lat,lng", [(49.0060, 2.5140), (49.0665, 2.6160), (48.9530, 2.5730)])
+def test_cdg_service_towns_without_postcode_use_selected_coordinates(lat, lng):
+    assert _fixed_transfer_fare(
+        "Berline",
+        "Paris, France", "Zone CDG sélectionnée",
+        48.8566, 2.3522, lat, lng,
+        FIXED_TRANSFER_FARES,
+    ) == 70
+
+
 def test_route_outside_the_grid_keeps_distance_pricing():
     fixed_fare = _fixed_transfer_fare(
         "Berline",
