@@ -2,6 +2,7 @@ import { motion } from 'framer-motion';
 import { Car, Clock, Airplane, Buildings } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { trackBookingClick } from '@/utils/googleAds';
 import getPublicAssetUrl from '@/lib/publicAsset';
 
 const containerVariants = {
@@ -149,7 +150,7 @@ const Services = () => {
                   className="w-fit border-[#D4AF37]/50 text-[#D4AF37] hover:bg-[#D4AF37] hover:text-[#0A0A0A] transition-all duration-300"
                   data-testid={`service-${service.id}-cta`}
                 >
-                  <a href="#reserver">{t('reserver')}</a>
+                  <a href="#reserver" onClick={() => trackBookingClick('services')}>{t('reserver')}</a>
                 </Button>
               </div>
             </motion.div>

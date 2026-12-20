@@ -6,6 +6,7 @@ import { useLanguage } from '@/contexts/LanguageContext';
 import LanguageDropdown from '@/components/LanguageDropdown';
 import LogoDisplay from '@/components/LogoDisplay';
 import { CONTACT_PHONE, CONTACT_PHONE_DISPLAY } from '@/config';
+import { trackBookingClick, trackPhoneClick } from '@/utils/googleAds';
 
 const Navbar = () => {
   const [isScrolled, setIsScrolled] = useState(false);
@@ -63,7 +64,7 @@ const Navbar = () => {
         <div className="landing-shell hidden items-center justify-between py-2.5 text-[0.7rem] uppercase tracking-[0.32em] text-[#C7B588] md:flex lg:py-3">
           <span>Service chauffeur privé premium</span>
           <div className="flex items-center gap-6">
-            <a href={`tel:${CONTACT_PHONE}`} className="inline-flex items-center gap-2 transition-colors duration-300 hover:text-[#F3D67A]">
+            <a href={`tel:${CONTACT_PHONE}`} onClick={() => trackPhoneClick('header')} className="inline-flex items-center gap-2 transition-colors duration-300 hover:text-[#F3D67A]">
               <Phone size={12} weight="fill" className="text-[#D4AF37]" />
               {CONTACT_PHONE_DISPLAY}
             </a>
@@ -170,6 +171,7 @@ const Navbar = () => {
             className="rounded-full px-4 py-2.5 text-[0.88rem] font-semibold transition-all duration-300 hover:scale-105 xl:px-5 xl:py-2.5 xl:text-[0.95rem] 2xl:px-6 2xl:py-3 2xl:text-[1rem]"
             style={{ background: '#D4AF37', color: '#0A0A0A' }}
             data-testid="cta-reserver"
+            onClick={() => trackBookingClick('header')}
           >
             {t('reserver')}
           </a>
@@ -216,7 +218,10 @@ const Navbar = () => {
                 <a
                   href={`tel:${CONTACT_PHONE}`}
                   className="inline-flex items-center gap-2 text-sm font-medium text-[#F3D67A]"
-                  onClick={closeMobileMenu}
+                  onClick={() => {
+                    trackPhoneClick('header');
+                    closeMobileMenu();
+                  }}
                 >
                   <Phone size={15} weight="fill" />
                   {CONTACT_PHONE_DISPLAY}
@@ -230,7 +235,10 @@ const Navbar = () => {
                   className={`${
                     link.key === 'contact' ? 'text-[#D4AF37]' : 'text-[#A1A1AA]'
                   } hover:text-[#D4AF37] transition-colors py-2 text-lg break-words`}
-                  onClick={closeMobileMenu}
+                  onClick={() => {
+                    trackBookingClick('header');
+                    closeMobileMenu();
+                  }}
                 >
                   {t(link.key)}
                 </a>

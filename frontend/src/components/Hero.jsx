@@ -3,6 +3,7 @@ import { CaretDown } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
 import { useLanguage } from '@/contexts/LanguageContext';
 import getPublicAssetUrl from '@/lib/publicAsset';
+import { trackBookingClick } from '@/utils/googleAds';
 
 const Hero = () => {
   const { t } = useLanguage();
@@ -73,7 +74,7 @@ const Hero = () => {
             className="w-full bg-[#D4AF37] px-7 py-6 text-lg font-semibold text-[#0A0A0A] transition-all duration-300 hover:bg-[#F0C74A] hover:scale-105 sm:w-auto sm:px-10 sm:text-xl lg:min-w-[15rem] lg:px-12 lg:py-7"
             data-testid="hero-cta-reserver"
           >
-            <a href="#reserver">{t('reserverMaintenant')}</a>
+            <a href="#reserver" onClick={() => trackBookingClick('hero')}>{t('reserverMaintenant')}</a>
           </Button>
           <Button
             asChild

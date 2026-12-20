@@ -45,6 +45,14 @@ import {
   readBookingCheckoutDraft,
   saveBookingCheckoutDraft,
 } from '@/utils/bookingCheckout';
+import {
+  trackDateSelected,
+  trackDropoffSelected,
+  trackFormStart,
+  trackPickupSelected,
+  trackPriceShown,
+  trackQuoteError,
+} from '@/utils/googleAds';
 
 const VEHICLE_CATEGORIES = VEHICLE_CATEGORY_CONFIG.map((category) => ({
   id: category.backendName,
@@ -113,6 +121,10 @@ const BookingSection = () => {
   const { t } = useLanguage();
   const bookingPanelMinHeight = BOOKING_PANEL_MIN_HEIGHT_CLASSES;
 
+  useEffect(() => {
+    if (bookingRoute.error) trackQuoteError('route_unavailable');
+  }, [bookingRoute.error]);
+
   const fetchPricingCategories = useCallback(async () => {
     try {
       const response = await axios.get(`${API_URL}/api/vehicle-categories`, {
@@ -121,6 +133,7 @@ const BookingSection = () => {
       setPricingCategories(Array.isArray(response.data) ? response.data : []);
     } catch (err) {
       console.error('[BookingSection] Failed to fetch vehicle categories:', err);
+      trackQuoteError('pricing_unavailable');
       setPricingCategories([]);
     }
   }, []);
@@ -137,9 +150,15 @@ const BookingSection = () => {
         {},
         { withCredentials: true }
       );
-      setDispositionPrices(Array.isArray(response.data) ? response.data : []);
+      const estimates = Array.isArray(response.data) ? response.data : [];
+      setDispositionPrices(estimates);
+      const hasAvailablePrice = estimates.some((estimate) => (
+        Number.isFinite(Number(estimate?.final_price)) && Number(estimate.final_price) > 0
+      ));
+      if (!hasAvailablePrice) trackQuoteError('no_rate');
     } catch (err) {
       console.error('[BookingSection] Failed to fetch disposition prices:', err);
+      trackQuoteError('pricing_unavailable');
       setDispositionPrices([]);
     } finally {
       setLoadingDispositionPrices(false);
@@ -184,11 +203,17 @@ const BookingSection = () => {
       })
       .then((res) => {
         if (controller.signal.aborted) return;
-        setPriceEstimates(Array.isArray(res.data) ? res.data : []);
+        const estimates = Array.isArray(res.data) ? res.data : [];
+        setPriceEstimates(estimates);
+        const hasAvailablePrice = estimates.some((estimate) => (
+          Number.isFinite(Number(estimate?.final_price)) && Number(estimate.final_price) > 0
+        ));
+        if (!hasAvailablePrice) trackQuoteError('no_rate');
       })
       .catch((err) => {
         if (!controller.signal.aborted && !axios.isCancel(err)) {
           console.error('[BookingSection] Failed to fetch price estimates:', err);
+          trackQuoteError('pricing_unavailable');
           setPriceError('Impossible de calculer les tarifs. Réessayez avant de confirmer.');
           setPriceEstimates([]);
         }
@@ -610,6 +635,18 @@ const BookingSection = () => {
   };
 
   const estimatedPrice = getEstimatedPrice();
+  useEffect(() => {
+    if (!selectedCategory || !estimatedPrice) return;
+    const selectedVehicle = displayedVehicleCategories.find((category) => category.id === selectedCategory);
+    trackPriceShown({
+      pickup,
+      dropoff,
+      transferType,
+      vehicle: selectedVehicle?.name || selectedCategory,
+      price: estimatedPrice,
+    });
+  }, [displayedVehicleCategories, dropoff, estimatedPrice, pickup, selectedCategory, transferType]);
+
   const immediateChargeAmount = estimatedPrice == null
     ? null
     : (DEPOSIT_PAYMENT_METHODS.has(paymentMethod) ? estimatedPrice * 0.2 : estimatedPrice);
@@ -647,7 +684,12 @@ const BookingSection = () => {
             transition={{ duration: 0.6 }}
             className="w-full h-full flex flex-col"
           >
-            <div ref={formPanelRef} className={`glass rounded-2xl p-5 sm:p-6 md:p-10 flex-1 flex flex-col overflow-hidden ${bookingPanelMinHeight}`}>
+            <div
+              ref={formPanelRef}
+              onPointerDownCapture={trackFormStart}
+              onFocusCapture={trackFormStart}
+              className={`glass rounded-2xl p-5 sm:p-6 md:p-10 flex-1 flex flex-col overflow-hidden ${bookingPanelMinHeight}`}
+            >
             {/* Step indicators */}
             <div className="mb-8 flex flex-col items-center gap-4 text-center flex-shrink-0">
               <div className="flex w-full items-center justify-center gap-2 sm:gap-3">
@@ -727,7 +769,10 @@ const BookingSection = () => {
                             <CalendarComponent
                               mode="single"
                               selected={date}
-                              onSelect={setDate}
+                              onSelect={(value) => {
+                                setDate(value);
+                                if (value && time) trackDateSelected();
+                              }}
                               initialFocus
                               className="bg-[#1E1E1E]"
                               data-testid="calendar"
@@ -738,7 +783,13 @@ const BookingSection = () => {
 
                       <div className="space-y-2">
                         <Label htmlFor="time" className="text-[#A1A1AA] text-sm">{t('heurePriseEnCharge')}</Label>
-                        <Select value={time} onValueChange={setTime}>
+                        <Select
+                          value={time}
+                          onValueChange={(value) => {
+                            setTime(value);
+                            if (date && value) trackDateSelected();
+                          }}
+                        >
                           <SelectTrigger className="bg-[#1E1E1E] border-white/10 hover:border-[#D4AF37]/50" data-testid="time-select">
                             <Clock size={18} className="mr-2 text-[#D4AF37]" />
                             <SelectValue placeholder={t('choisirUneHeure')} />
@@ -764,8 +815,12 @@ const BookingSection = () => {
                             id="pickup"
                             value={pickup}
                             onChange={(value) => bookingRoute.changeAddress('pickup', value)}
-                            onSelect={(address) => bookingRoute.selectAddress('pickup', address)}
+                            onSelect={(address) => {
+                              bookingRoute.selectAddress('pickup', address);
+                              trackPickupSelected();
+                            }}
                             onFocus={() => bookingRoute.setActiveField('pickup')}
+                            onSearchError={() => trackQuoteError('address_search_unavailable')}
                             selectedAddress={bookingRoute.addresses.pickup}
                             placeholder={t('adresseDepart')}
                             className="pl-10 bg-[#1E1E1E] border-white/10 focus:border-[#D4AF37]/50"
@@ -782,8 +837,12 @@ const BookingSection = () => {
                             id="dropoff"
                             value={dropoff}
                             onChange={(value) => bookingRoute.changeAddress('dropoff', value)}
-                            onSelect={(address) => bookingRoute.selectAddress('dropoff', address)}
+                            onSelect={(address) => {
+                              bookingRoute.selectAddress('dropoff', address);
+                              trackDropoffSelected();
+                            }}
                             onFocus={() => bookingRoute.setActiveField('dropoff')}
+                            onSearchError={() => trackQuoteError('address_search_unavailable')}
                             selectedAddress={bookingRoute.addresses.dropoff}
                             placeholder={t('adresseArrivee')}
                             className="pl-10 bg-[#1E1E1E] border-white/10 focus:border-[#D4AF37]/50"

@@ -33,6 +33,14 @@ import useBookingTerms from '@/hooks/useBookingTerms';
 import BookingTermsAcceptance from '@/components/BookingTermsAcceptance';
 import { bookingCoordinates } from '@/utils/bookingMap';
 import PassengerDetails, { passengerDetailsError } from '@/components/PassengerDetails';
+import {
+  trackDateSelected,
+  trackDropoffSelected,
+  trackFormStart,
+  trackPickupSelected,
+  trackPriceShown,
+  trackQuoteError,
+} from '@/utils/googleAds';
 
 const NewBooking = () => {
   const enableDebugLogging = process.env.NODE_ENV !== 'production';
@@ -70,6 +78,11 @@ const NewBooking = () => {
     setPriceEstimates([]);
   }, []);
   const bookingRoute = useBookingRoute({ pickup, dropoff, setPickup, setDropoff, onRouteChange });
+
+  useEffect(() => {
+    if (bookingRoute.error) trackQuoteError('route_unavailable');
+  }, [bookingRoute.error]);
+
   useEffect(() => {
     const draft = readBookingCheckoutDraft();
     if (!draft) return;
@@ -114,6 +127,7 @@ const NewBooking = () => {
         })));
       }
     } catch (err) {
+      trackQuoteError('pricing_unavailable');
       setCategories([]);
       setError(parseBookingError(err, 'Erreur lors du chargement des catégories de véhicules'));
     }
@@ -140,9 +154,15 @@ const NewBooking = () => {
         { withCredentials: true, signal }
       );
       if (signal.aborted) return;
-      setPriceEstimates(Array.isArray(response.data) ? response.data : []);
+      const estimates = Array.isArray(response.data) ? response.data : [];
+      setPriceEstimates(estimates);
+      const hasAvailablePrice = estimates.some((estimate) => (
+        Number.isFinite(Number(estimate?.final_price)) && Number(estimate.final_price) > 0
+      ));
+      if (!hasAvailablePrice) trackQuoteError('no_rate');
     } catch (err) {
       if (signal.aborted || axios.isCancel(err)) return;
+      trackQuoteError('pricing_unavailable');
       setPriceEstimates([]);
       setError(parseBookingError(err, 'Erreur lors du calcul des tarifs'));
     } finally {
@@ -255,6 +275,18 @@ const NewBooking = () => {
     return (aPresentation?.order ?? 99) - (bPresentation?.order ?? 99);
   });
   const passengerLimit = Number(categories.find((category) => category.id === selectedCategory)?.max_passengers) || 7;
+  const selectedPrice = getSelectedPrice();
+
+  useEffect(() => {
+    if (!selectedPrice) return;
+    trackPriceShown({
+      pickup,
+      dropoff,
+      transferType,
+      vehicle: selectedPrice.category_name,
+      price: selectedPrice.final_price,
+    });
+  }, [dropoff, pickup, selectedPrice, transferType]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -367,7 +399,12 @@ const NewBooking = () => {
             <div className="bg-yellow-500/10 border border-yellow-500/50 text-yellow-300 px-4 py-3 rounded-lg mb-6" role="status">{bookingNotice}</div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-6">
+          <form
+            onSubmit={handleSubmit}
+            onPointerDownCapture={trackFormStart}
+            onFocusCapture={trackFormStart}
+            className="space-y-6"
+          >
             {/* Date & Time */}
             <div className="grid sm:grid-cols-2 gap-4">
               <div className="space-y-2">
@@ -380,14 +417,28 @@ const NewBooking = () => {
                     </Button>
                   </PopoverTrigger>
                   <PopoverContent className="w-auto p-0 bg-[#1E1E1E] border-white/10">
-                    <CalendarComponent mode="single" selected={date} onSelect={setDate} initialFocus />
+                    <CalendarComponent
+                      mode="single"
+                      selected={date}
+                      onSelect={(value) => {
+                        setDate(value);
+                        if (value && time) trackDateSelected();
+                      }}
+                      initialFocus
+                    />
                   </PopoverContent>
                 </Popover>
               </div>
 
               <div className="space-y-2">
                 <Label className="text-[#A1A1AA]">Heure *</Label>
-                <Select value={time} onValueChange={setTime}>
+                <Select
+                  value={time}
+                  onValueChange={(value) => {
+                    setTime(value);
+                    if (date && value) trackDateSelected();
+                  }}
+                >
                   <SelectTrigger className="bg-[#1E1E1E] border-white/10" data-testid="time-select">
                     <Clock size={18} className="mr-2 text-[#D4AF37]" />
                     <SelectValue placeholder="Choisir" />
@@ -409,8 +460,12 @@ const NewBooking = () => {
                   <MapPin size={18} className="absolute left-3 top-3 text-[#D4AF37]" />
                   <AddressAutocomplete id="pickup" value={pickup}
                     onChange={(value) => bookingRoute.changeAddress('pickup', value)}
-                    onSelect={(address) => bookingRoute.selectAddress('pickup', address)}
+                    onSelect={(address) => {
+                      bookingRoute.selectAddress('pickup', address);
+                      trackPickupSelected();
+                    }}
                     onFocus={() => bookingRoute.setActiveField('pickup')}
+                    onSearchError={() => trackQuoteError('address_search_unavailable')}
                     selectedAddress={bookingRoute.addresses.pickup}
                     placeholder="Entrez l'adresse" className="pl-10 bg-[#1E1E1E] border-white/10" data-testid="pickup-input" />
                 </div>
@@ -422,8 +477,12 @@ const NewBooking = () => {
                   <MapPin size={18} className="absolute left-3 top-3 text-[#F3D67A]" />
                   <AddressAutocomplete id="dropoff" value={dropoff}
                     onChange={(value) => bookingRoute.changeAddress('dropoff', value)}
-                    onSelect={(address) => bookingRoute.selectAddress('dropoff', address)}
+                    onSelect={(address) => {
+                      bookingRoute.selectAddress('dropoff', address);
+                      trackDropoffSelected();
+                    }}
                     onFocus={() => bookingRoute.setActiveField('dropoff')}
+                    onSearchError={() => trackQuoteError('address_search_unavailable')}
                     selectedAddress={bookingRoute.addresses.dropoff}
                     placeholder="Entrez l'adresse" className="pl-10 bg-[#1E1E1E] border-white/10" data-testid="dropoff-input" />
                 </div>

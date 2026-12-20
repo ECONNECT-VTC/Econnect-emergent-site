@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight, Phone, WhatsappLogo } from '@phosphor-icons/react';
 import { CONTACT_PHONE, WHATSAPP_PHONE } from '@/config';
-import { trackPhoneClick, trackWhatsAppClick } from '@/utils/googleAds';
+import { trackBookingClick, trackPhoneClick, trackWhatsAppClick } from '@/utils/googleAds';
 
 const PUBLIC_BOOKING_SELECTORS = [
   '#devis-vtc',
@@ -38,6 +38,7 @@ const MobileActionBar = () => {
   }, [location.hash, location.pathname]);
 
   const handleBooking = () => {
+    trackBookingClick('bottom_bar');
     if (scrollToBooking()) return;
     const lang = getPreferredLanguage(location.pathname);
     navigate(`/${lang}#reserver`);
@@ -45,7 +46,7 @@ const MobileActionBar = () => {
 
   return (
     <nav className="mobile-action-bar" aria-label="Actions rapides">
-      <a href={`tel:${CONTACT_PHONE}`} onClick={trackPhoneClick} className="mobile-action mobile-action-phone">
+      <a href={`tel:${CONTACT_PHONE}`} onClick={() => trackPhoneClick('bottom_bar')} className="mobile-action mobile-action-phone">
         <Phone size={18} weight="fill" />
         <span>Appeler</span>
       </a>
@@ -53,7 +54,7 @@ const MobileActionBar = () => {
         href={`https://wa.me/${WHATSAPP_PHONE}`}
         target="_blank"
         rel="noopener noreferrer"
-        onClick={trackWhatsAppClick}
+        onClick={() => trackWhatsAppClick('bottom_bar')}
         className="mobile-action mobile-action-whatsapp"
       >
         <WhatsappLogo size={19} weight="fill" />

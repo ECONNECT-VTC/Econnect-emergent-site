@@ -10,13 +10,15 @@ jest.mock('@/utils/bookingMap', () => ({
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const address = { label: 'Gare du Nord, Paris', position: [48.88, 2.35] };
 let selected;
+const onAddressSearchError = jest.fn();
 
 function Harness() {
   const [value, setValue] = useState('');
   const [selectedAddress, setSelectedAddress] = useState(null);
   return <AddressAutocomplete aria-label="Départ" value={value} selectedAddress={selectedAddress}
     onChange={(text) => { setValue(text); setSelectedAddress(null); }}
-    onSelect={(result) => { selected = result; setSelectedAddress(result); setValue(result.label); }} />;
+    onSelect={(result) => { selected = result; setSelectedAddress(result); setValue(result.label); }}
+    onSearchError={onAddressSearchError} />;
 }
 
 describe('address autocomplete', () => {
@@ -35,6 +37,7 @@ describe('address autocomplete', () => {
   beforeEach(async () => {
     jest.useFakeTimers();
     selected = null;
+    onAddressSearchError.mockClear();
     searchAddresses.mockReset().mockResolvedValue([address]);
     container = document.createElement('div');
     document.body.appendChild(container);
@@ -91,10 +94,12 @@ describe('address autocomplete', () => {
     await type('Paris');
     await finishSearch();
     expect(container.querySelector('[role="alert"]').textContent).toContain('indisponible');
+    expect(onAddressSearchError).toHaveBeenCalledTimes(1);
     searchAddresses.mockResolvedValueOnce([]);
     await type('Inconnue');
     await finishSearch();
     expect(container.querySelector('[role="alert"]').textContent).toContain('Aucune adresse');
     expect(selected).toBeNull();
+    expect(onAddressSearchError).toHaveBeenCalledTimes(2);
   });
 });
