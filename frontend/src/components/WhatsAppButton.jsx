@@ -1,6 +1,7 @@
 import { WhatsappLogo } from '@phosphor-icons/react';
 import { motion } from 'framer-motion';
 import { WHATSAPP_PHONE } from '@/config';
+import { trackWhatsAppClick } from '@/utils/googleAds';
 
 const WhatsAppButton = () => {
   const message = "Bonjour, je souhaite réserver un chauffeur VTC";
@@ -11,6 +12,7 @@ const WhatsAppButton = () => {
       href={whatsappUrl}
       target="_blank"
       rel="noopener noreferrer"
+      onClick={() => trackWhatsAppClick('floating')}
       initial={{ scale: 0, opacity: 0 }}
       animate={{ scale: 1, opacity: 1 }}
       transition={{ delay: 1, type: 'spring', stiffness: 200 }}

@@ -29,7 +29,18 @@ import {
   CONTACT_PHONE_DISPLAY,
   WHATSAPP_PHONE,
 } from '@/config';
-import { trackBookingConversion, trackPhoneClick, trackWhatsAppClick } from '@/utils/googleAds';
+import {
+  trackBookingClick,
+  trackBookingConversion,
+  trackDateSelected,
+  trackDropoffSelected,
+  trackFormStart,
+  trackPhoneClick,
+  trackPickupSelected,
+  trackPriceShown,
+  trackQuoteError,
+  trackWhatsAppClick,
+} from '@/utils/googleAds';
 import {
   Accordion,
   AccordionContent,
@@ -241,6 +252,10 @@ const AdsLandingPage = ({ variant = 'paris' }) => {
   });
 
   useEffect(() => {
+    if (bookingRoute.error) trackQuoteError('route_unavailable');
+  }, [bookingRoute.error]);
+
+  useEffect(() => {
     return updateMetadata(config);
   }, [config]);
 
@@ -257,6 +272,18 @@ const AdsLandingPage = ({ variant = 'paris' }) => {
   ), [form]);
 
   const selectedEstimate = estimates.find((estimate) => estimate.category_id === selectedCategory) || null;
+
+  useEffect(() => {
+    if (!selectedEstimate) return;
+    trackPriceShown({
+      pickup: form.pickup,
+      dropoff: form.dropoff,
+      transferType: 'simple',
+      vehicle: selectedEstimate.category_name,
+      price: selectedEstimate.final_price,
+    });
+  }, [form.dropoff, form.pickup, selectedEstimate]);
+
   const quoteError = (err, fallback) => err?.response?.data?.detail
     || err?.message
     || fallback;
@@ -266,6 +293,7 @@ const AdsLandingPage = ({ variant = 'paris' }) => {
     setError('');
     setConfirmation(null);
     if (!bookingRoute.geocoded || !routeSummary) {
+      trackQuoteError('addresses_required');
       setError('Choisissez les adresses proposées et attendez le calcul du trajet.');
       return;
     }
@@ -291,7 +319,10 @@ const AdsLandingPage = ({ variant = 'paris' }) => {
         ['berline', 'van'].includes(String(estimate.category_name).toLowerCase())
         && Number.isFinite(estimate.final_price)
       ));
-      if (!available.length) throw new Error('Aucun tarif public n’est disponible pour ce trajet.');
+      if (!available.length) {
+        trackQuoteError('no_rate');
+        throw new Error('Aucun tarif public n’est disponible pour ce trajet.');
+      }
       setEstimates(available);
       const preferred = Number(form.passengers) > 4
         ? available.find((estimate) => String(estimate.category_name).toLowerCase() === 'van')
@@ -299,6 +330,7 @@ const AdsLandingPage = ({ variant = 'paris' }) => {
       setSelectedCategory((preferred || available[0]).category_id);
       document.getElementById('prix-vtc')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     } catch (err) {
+      trackQuoteError('pricing_unavailable');
       setError(quoteError(err, 'Impossible de calculer le prix pour ce trajet.'));
     } finally {
       setQuoteLoading(false);
@@ -306,18 +338,24 @@ const AdsLandingPage = ({ variant = 'paris' }) => {
   };
 
   const updateField = (event) => {
-    if (event.target.name === 'passengers') {
+    const { name, value } = event.target;
+    const nextDate = name === 'date' ? value : form.date;
+    const nextTime = name === 'time' ? value : form.time;
+    if (nextDate && nextTime) trackDateSelected();
+
+    if (name === 'passengers') {
       setEstimates([]);
       setSelectedCategory('');
       setConfirmation(null);
     }
     setForm((current) => ({
       ...current,
-      [event.target.name]: event.target.value,
+      [name]: value,
     }));
   };
 
   const bookOnline = async () => {
+    trackBookingClick('quote');
     setError('');
     setConfirmation(null);
     const consentError = consent.validate(consent.payload);
@@ -382,6 +420,7 @@ const AdsLandingPage = ({ variant = 'paris' }) => {
   };
 
   const scrollToQuote = () => {
+    trackBookingClick('hero');
     document.getElementById('devis-vtc')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
@@ -395,7 +434,7 @@ const AdsLandingPage = ({ variant = 'paris' }) => {
           <div className="flex items-center gap-2">
             <a
               href={`tel:${CONTACT_PHONE}`}
-              onClick={trackPhoneClick}
+              onClick={() => trackPhoneClick('header')}
               className="inline-flex min-h-11 items-center gap-2 rounded-full border border-white/15 px-3 text-sm font-semibold text-white transition hover:border-[#D4AF37] hover:text-[#F3D67A] sm:px-5"
               aria-label={`Appeler Econnect VTC au ${CONTACT_PHONE_DISPLAY}`}
             >
@@ -404,7 +443,7 @@ const AdsLandingPage = ({ variant = 'paris' }) => {
             </a>
             <a
               href={`https://wa.me/${WHATSAPP_PHONE}`}
-              onClick={trackWhatsAppClick}
+              onClick={() => trackWhatsAppClick('header')}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[#25D366] px-3 text-sm font-semibold text-white transition hover:bg-[#20bc5a] sm:px-5"
@@ -442,7 +481,7 @@ const AdsLandingPage = ({ variant = 'paris' }) => {
               </button>
               <a
                 href={`https://wa.me/${WHATSAPP_PHONE}`}
-                onClick={trackWhatsAppClick}
+                onClick={() => trackWhatsAppClick('hero')}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="hidden min-h-14 items-center justify-center gap-2 rounded-full border border-white/15 bg-white/5 px-7 font-semibold transition hover:border-[#25D366]/60 hover:bg-[#25D366]/10 min-[769px]:inline-flex"
@@ -461,6 +500,8 @@ const AdsLandingPage = ({ variant = 'paris' }) => {
           <form
             id="devis-vtc"
             onSubmit={submitQuote}
+            onPointerDownCapture={trackFormStart}
+            onFocusCapture={trackFormStart}
             className="scroll-mt-6 rounded-3xl border border-[#D4AF37]/25 bg-[#111]/95 p-5 shadow-[0_28px_80px_rgba(0,0,0,0.45)] sm:p-7"
           >
             <div className="mb-5">
@@ -476,8 +517,12 @@ const AdsLandingPage = ({ variant = 'paris' }) => {
                   id="landing-pickup"
                   value={form.pickup}
                   onChange={(value) => bookingRoute.changeAddress('pickup', value)}
-                  onSelect={(address) => bookingRoute.selectAddress('pickup', address)}
+                  onSelect={(address) => {
+                    bookingRoute.selectAddress('pickup', address);
+                    trackPickupSelected();
+                  }}
                   onFocus={() => bookingRoute.setActiveField('pickup')}
+                  onSearchError={() => trackQuoteError('address_search_unavailable')}
                   selectedAddress={bookingRoute.addresses.pickup}
                   placeholder="Adresse de départ"
                   className="ads-input"
@@ -490,8 +535,12 @@ const AdsLandingPage = ({ variant = 'paris' }) => {
                   id="landing-dropoff"
                   value={form.dropoff}
                   onChange={(value) => bookingRoute.changeAddress('dropoff', value)}
-                  onSelect={(address) => bookingRoute.selectAddress('dropoff', address)}
+                  onSelect={(address) => {
+                    bookingRoute.selectAddress('dropoff', address);
+                    trackDropoffSelected();
+                  }}
                   onFocus={() => bookingRoute.setActiveField('dropoff')}
+                  onSearchError={() => trackQuoteError('address_search_unavailable')}
                   selectedAddress={bookingRoute.addresses.dropoff}
                   placeholder="Aéroport ou destination"
                   className="ads-input"
@@ -579,14 +628,14 @@ const AdsLandingPage = ({ variant = 'paris' }) => {
                 <div className="mt-3 grid grid-cols-2 gap-3">
                   <a
                     href={`https://wa.me/${WHATSAPP_PHONE}?text=${encodeURIComponent(whatsappMessage)}`}
-                    onClick={trackWhatsAppClick}
+                    onClick={() => trackWhatsAppClick('quote')}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#25D366]/40 text-sm font-semibold text-[#62df91]"
                   >
                     <WhatsappLogo size={18} weight="fill" /> WhatsApp
                   </a>
-                  <a href={`tel:${CONTACT_PHONE}`} onClick={trackPhoneClick} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/15 text-sm font-semibold">
+                  <a href={`tel:${CONTACT_PHONE}`} onClick={() => trackPhoneClick('quote')} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/15 text-sm font-semibold">
                     <Phone size={17} weight="fill" /> Appeler
                   </a>
                 </div>
@@ -698,7 +747,7 @@ const AdsLandingPage = ({ variant = 'paris' }) => {
           <p>© Econnect VTC — Service chauffeur privé à Paris</p>
           <div className="flex flex-wrap justify-center gap-5">
             <Link to="/fr/mentions-legales" className="transition hover:text-[#D4AF37]">Mentions légales</Link>
-            <a href={`tel:${CONTACT_PHONE}`} onClick={trackPhoneClick} className="transition hover:text-[#D4AF37]">{CONTACT_PHONE_DISPLAY}</a>
+            <a href={`tel:${CONTACT_PHONE}`} onClick={() => trackPhoneClick('footer')} className="transition hover:text-[#D4AF37]">{CONTACT_PHONE_DISPLAY}</a>
           </div>
         </div>
       </footer>

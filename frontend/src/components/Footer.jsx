@@ -3,6 +3,7 @@ import { Phone, Envelope, MapPin, InstagramLogo, FacebookLogo, LinkedinLogo } fr
 import { useLanguage } from '@/contexts/LanguageContext';
 import LogoDisplay from '@/components/LogoDisplay';
 import { CONTACT_PHONE, CONTACT_PHONE_DISPLAY } from '@/config';
+import { trackBookingClick, trackPhoneClick } from '@/utils/googleAds';
 
 const Footer = () => {
   const { t, language: lang = 'fr' } = useLanguage();
@@ -61,6 +62,7 @@ const Footer = () => {
                   <a
                     href={link.href}
                     className="text-[#A1A1AA] hover:text-[#D4AF37] transition-colors"
+                    onClick={link.key === 'footerNavReserver' ? () => trackBookingClick('footer') : undefined}
                   >
                     {t(link.key)}
                   </a>
@@ -75,7 +77,7 @@ const Footer = () => {
             <ul className="space-y-4">
               <li className="flex items-start gap-3">
                 <Phone size={20} className="text-[#D4AF37] mt-1" />
-                <a href={`tel:${CONTACT_PHONE}`} className="text-[#A1A1AA] hover:text-[#D4AF37] transition-colors" data-testid="contact-phone">
+                <a href={`tel:${CONTACT_PHONE}`} onClick={() => trackPhoneClick('footer')} className="text-[#A1A1AA] hover:text-[#D4AF37] transition-colors" data-testid="contact-phone">
                   {CONTACT_PHONE_DISPLAY}
                 </a>
               </li>

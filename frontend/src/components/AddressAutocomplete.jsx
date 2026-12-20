@@ -1,15 +1,25 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import axios from 'axios';
 import { Input } from '@/components/ui/input';
 import { mapErrorMessage, searchAddresses } from '@/utils/bookingMap';
 
-export default function AddressAutocomplete({ value, onChange, onSelect, onFocus, selectedAddress, ...props }) {
+export default function AddressAutocomplete({
+  value,
+  onChange,
+  onSelect,
+  onFocus,
+  onSearchError,
+  selectedAddress,
+  ...props
+}) {
   const listId = useId();
   const [suggestions, setSuggestions] = useState([]);
   const [focused, setFocused] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const onSearchErrorRef = useRef(onSearchError);
+  onSearchErrorRef.current = onSearchError;
 
   useEffect(() => {
     setSuggestions([]);
@@ -24,10 +34,14 @@ export default function AddressAutocomplete({ value, onChange, onSelect, onFocus
         const results = await searchAddresses(value.trim(), controller.signal);
         if (controller.signal.aborted) return;
         setSuggestions(results);
-        if (!results.length) setError('Aucune adresse trouvée. Précisez la ville ou choisissez sur la carte.');
+        if (!results.length) {
+          setError('Aucune adresse trouvée. Précisez la ville ou choisissez sur la carte.');
+          onSearchErrorRef.current?.();
+        }
       } catch (err) {
         if (!controller.signal.aborted && !axios.isCancel(err)) {
           setError(mapErrorMessage(err, 'Recherche d’adresses indisponible. Réessayez ou choisissez sur la carte.'));
+          onSearchErrorRef.current?.();
         }
       } finally {
         if (!controller.signal.aborted) setLoading(false);
