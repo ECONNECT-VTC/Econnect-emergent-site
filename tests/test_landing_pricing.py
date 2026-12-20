@@ -111,6 +111,8 @@ def test_one_updated_fare_is_rendered_on_every_landing_that_advertises_it():
     airport = render_landing_page_fares(LANDING_PAGE_DEFAULTS["airport"], fares)
     assert paris["price_cards"][1]["price"] == "73 €"
     assert airport["price_cards"][1]["price"] == "73 €"
+    assert paris["price_cards"][1]["detail"] == "Van 7 places : 110 €"
+    assert "Berline ·" not in airport["price_cards"][1]["detail"]
 
 
 def test_incomplete_landing_card_is_rejected():
