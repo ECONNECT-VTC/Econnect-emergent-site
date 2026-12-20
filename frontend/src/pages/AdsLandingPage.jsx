@@ -55,11 +55,7 @@ const pages = {
     title: 'VTC à Paris',
     highlightedTitle: 'Prix fixe garanti',
     description: 'Chauffeur privé à Paris, réservation en ligne sans compte. Calculez votre prix avant de réserver.',
-    priceCards: [
-      { route: 'Paris ↔ Orly', price: '45 €', detail: 'Berline · Van 7 places : 110 €' },
-      { route: 'Paris ↔ CDG', price: '60 €', detail: 'Berline · Van 7 places : 110 €' },
-      { route: 'Paris ↔ Disneyland', price: '70 €', detail: 'Berline · Van 7 places : 110 €' },
-    ],
+    priceCards: [],
     seoTitle: 'VTC Paris : prix fixe et chauffeur privé | Econnect VTC',
     seoDescription: 'Réservez votre VTC à Paris avec un prix fixe annoncé à l’avance. Transferts Orly et CDG, paiement CB et chauffeur professionnel.',
   },
@@ -68,12 +64,8 @@ const pages = {
     eyebrow: 'Transfert aéroport Paris',
     title: 'Transfert aéroport Paris',
     highlightedTitle: 'Prix fixe dès 45 €',
-    description: 'CDG 60 €, Orly 45 €, Beauvais 180 €. Pancarte, suivi de vol et 60 minutes d’attente offertes.',
-    priceCards: [
-      { route: 'Paris ↔ Orly', price: '45 €', detail: 'Berline · Van 7 places : 110 €' },
-      { route: 'Paris ↔ CDG', price: '60 €', detail: 'Berline · Van 7 places : 110 €' },
-      { route: 'Paris ↔ Beauvais', price: '180 €', detail: 'Berline · Van 7 places : 250 €' },
-    ],
+    description: 'CDG 70 €, Orly 45 €, Beauvais 180 €. Pancarte, suivi de vol et 60 minutes d’attente offertes.',
+    priceCards: [],
     seoTitle: 'VTC aéroport Paris : CDG, Orly, Beauvais | Econnect VTC',
     seoDescription: 'Transfert VTC aéroport depuis Paris vers Orly, CDG et Beauvais. Accueil avec pancarte, suivi de vol et prix fixe.',
   },
@@ -83,11 +75,7 @@ const pages = {
     title: 'Transfert Disneyland Paris',
     highlightedTitle: 'Prix fixe dès 70 €',
     description: 'Paris, CDG ou Orly ↔ Disneyland : 70 € en berline, 110 € en Van 7 places, dans les deux sens.',
-    priceCards: [
-      { route: 'Disneyland ↔ Paris', price: '70 €', detail: 'Berline · Van 7 places : 110 €' },
-      { route: 'Disneyland ↔ CDG', price: '70 €', detail: 'Berline · Van 7 places : 110 €' },
-      { route: 'Disneyland ↔ Orly', price: '70 €', detail: 'Berline · Van 7 places : 110 €' },
-    ],
+    priceCards: [],
     seoTitle: 'Transfert Disneyland Paris : prix fixe 70 € | Econnect VTC',
     seoDescription: 'Transfert VTC Disneyland Paris vers Paris, CDG ou Orly. Prix fixe de 70 € en berline et 110 € en Van 7 places.',
   },
@@ -310,6 +298,8 @@ const AdsLandingPage = ({ variant = 'paris' }) => {
       dropoff_lng: String(coordinates.dropoff_lng),
       landing_page: variant,
     });
+    if (coordinates.pickup_postcode) params.set('pickup_postcode', coordinates.pickup_postcode);
+    if (coordinates.dropoff_postcode) params.set('dropoff_postcode', coordinates.dropoff_postcode);
     setQuoteLoading(true);
     try {
       const { data } = await axios.post(`${API_URL}/api/estimate-price?${params.toString()}`, {}, {

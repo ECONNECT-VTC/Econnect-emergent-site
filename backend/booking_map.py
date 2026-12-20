@@ -24,6 +24,8 @@ class BookingCoordinates(BaseModel):
     pickup_lng: float | None = Field(default=None, ge=-180, le=180, allow_inf_nan=False)
     dropoff_lat: float | None = Field(default=None, ge=-90, le=90, allow_inf_nan=False)
     dropoff_lng: float | None = Field(default=None, ge=-180, le=180, allow_inf_nan=False)
+    pickup_postcode: str | None = Field(default=None, min_length=5, max_length=12)
+    dropoff_postcode: str | None = Field(default=None, min_length=5, max_length=12)
     distance_km: float | None = Field(default=None, ge=0, le=5000, allow_inf_nan=False)
     duration_minutes: float | None = Field(default=None, ge=0, le=10080, allow_inf_nan=False)
 

@@ -1,6 +1,7 @@
 from fastapi.middleware.cors import CORSMiddleware
 # Standard library
 import asyncio
+import copy
 import hashlib
 import math
 import logging
@@ -345,6 +346,8 @@ class BookingResponse(BaseModel):
     pickup_lng: Optional[float] = None
     dropoff_lat: Optional[float] = None
     dropoff_lng: Optional[float] = None
+    pickup_postcode: Optional[str] = None
+    dropoff_postcode: Optional[str] = None
     pickup_date: str
     pickup_time: str
     transfer_type: str
@@ -5104,6 +5107,8 @@ def _build_client_booking_doc(
         "pickup_lng": booking.pickup_lng,
         "dropoff_lat": booking.dropoff_lat,
         "dropoff_lng": booking.dropoff_lng,
+        "pickup_postcode": booking.pickup_postcode,
+        "dropoff_postcode": booking.dropoff_postcode,
         "pickup_date": booking.pickup_date,
         "pickup_time": booking.pickup_time,
         "transfer_type": booking.transfer_type,
@@ -5201,6 +5206,59 @@ async def resolve_vehicle_category_name(category_ref: Optional[str]) -> Optional
     return normalized_ref
 
 
+async def _resolve_client_booking_price(booking: BookingCreate) -> float:
+    pickup_zone = _transfer_zone(
+        booking.pickup_address, booking.pickup_lat, booking.pickup_lng, booking.pickup_postcode
+    )
+    dropoff_zone = _transfer_zone(
+        booking.dropoff_address, booking.dropoff_lat, booking.dropoff_lng, booking.dropoff_postcode
+    )
+    fixed_route = (
+        frozenset((pickup_zone, dropoff_zone))
+        if pickup_zone and dropoff_zone and pickup_zone != dropoff_zone
+        else None
+    )
+    if booking.transfer_type != "simple" or fixed_route is None:
+        supplied_price = booking.estimated_price
+        if not isinstance(supplied_price, (int, float)) or float(supplied_price) <= 0:
+            raise HTTPException(status_code=400, detail="Le montant estimé est requis pour le paiement")
+        return round_amount(float(supplied_price))
+    fixed_fares = await get_fixed_transfer_fares()
+    if fixed_route not in fixed_fares:
+        supplied_price = booking.estimated_price
+        if not isinstance(supplied_price, (int, float)) or float(supplied_price) <= 0:
+            raise HTTPException(status_code=400, detail="Le montant estimé est requis pour le paiement")
+        return round_amount(float(supplied_price))
+    if not booking.vehicle_category_id:
+        raise HTTPException(status_code=422, detail="Sélectionnez une gamme de véhicule.")
+    if booking.distance_km is None:
+        raise HTTPException(status_code=422, detail="La distance du trajet est requise.")
+    estimates = await calculate_price_estimates(
+        distance_km=booking.distance_km or 0,
+        duration_minutes=booking.duration_minutes or 0,
+        transfer_type=booking.transfer_type,
+        disposition_hours=booking.disposition_hours,
+        pickup_address=booking.pickup_address,
+        dropoff_address=booking.dropoff_address,
+        pickup_lat=booking.pickup_lat,
+        pickup_lng=booking.pickup_lng,
+        dropoff_lat=booking.dropoff_lat,
+        dropoff_lng=booking.dropoff_lng,
+        pickup_postcode=booking.pickup_postcode,
+        dropoff_postcode=booking.dropoff_postcode,
+    )
+    selected = next(
+        (estimate for estimate in estimates if estimate.category_id == booking.vehicle_category_id),
+        None,
+    )
+    if selected is None:
+        raise HTTPException(
+            status_code=422,
+            detail="La gamme de véhicule sélectionnée n'est plus disponible.",
+        )
+    return selected.final_price
+
+
 @api_router.post("/bookings", response_model=BookingResponse)
 async def create_booking(booking: BookingCreate, request: Request):
     terms_consent = await _record_booking_terms_consent(booking)
@@ -5224,10 +5282,8 @@ async def create_booking_checkout(booking: BookingCheckoutCreate, request: Reque
     user = await get_current_user(request)
     require_booking_coordinates(booking)
 
-    estimated_price = booking.estimated_price
-    if estimated_price is None or not isinstance(estimated_price, (int, float)) or float(estimated_price) <= 0:
-        raise HTTPException(status_code=400, detail="Le montant estimé est requis pour le paiement")
-    estimated_price = round_amount(float(estimated_price))
+    estimated_price = await _resolve_client_booking_price(booking)
+    booking.estimated_price = estimated_price
     payment_method = normalize_payment_method_code(booking.payment_method) or "cb"
 
     vehicle_category_name = await resolve_vehicle_category_name(booking.vehicle_category_id)
@@ -5335,6 +5391,8 @@ async def _prepare_public_booking(
         pickup_lng=booking.pickup_lng,
         dropoff_lat=booking.dropoff_lat,
         dropoff_lng=booking.dropoff_lng,
+        pickup_postcode=booking.pickup_postcode,
+        dropoff_postcode=booking.dropoff_postcode,
         landing_page=booking.landing_page,
     )
     selected = next((item for item in estimates if item.category_id == booking.vehicle_category_id), None)
@@ -7644,6 +7702,25 @@ async def delete_vehicle_category(category_id: str, request: Request):
     await delete_unreferenced_vehicle_image(category.get("image_url"))
     return {"message": "Catégorie supprimée"}
 
+DEFAULT_FIXED_TRANSFER_FARES = {
+    frozenset(("paris", "cdg")): {"Berline": 70.0, "Van": 110.0},
+    frozenset(("paris", "orly")): {"Berline": 45.0, "Van": 110.0},
+    frozenset(("paris", "beauvais")): {"Berline": 180.0, "Van": 250.0},
+    frozenset(("paris", "disneyland")): {"Berline": 70.0, "Van": 110.0},
+    frozenset(("cdg", "disneyland")): {"Berline": 70.0, "Van": 110.0},
+    frozenset(("orly", "disneyland")): {"Berline": 70.0, "Van": 110.0},
+}
+
+
+def _landing_fare_card(route: str, route_zones: tuple[str, str]):
+    fares = DEFAULT_FIXED_TRANSFER_FARES[frozenset(route_zones)]
+    return {
+        "route": route,
+        "price": f"{fares['Berline']:.0f} €",
+        "detail": f"Berline · Van 7 places : {fares['Van']:.0f} €",
+    }
+
+
 LANDING_PAGE_DEFAULTS = {
     "paris": {
         "key": "paris",
@@ -7652,21 +7729,21 @@ LANDING_PAGE_DEFAULTS = {
         "seo_title": "VTC Paris : prix fixe et chauffeur privé | Econnect VTC",
         "seo_description": "Réservez votre VTC à Paris avec un prix fixe annoncé à l’avance. Transferts Orly et CDG, paiement CB et chauffeur professionnel.",
         "price_cards": [
-            {"route": "Paris ↔ Orly", "price": "45 €", "detail": "Berline · Van 7 places : 110 €"},
-            {"route": "Paris ↔ CDG", "price": "60 €", "detail": "Berline · Van 7 places : 110 €"},
-            {"route": "Paris ↔ Disneyland", "price": "70 €", "detail": "Berline · Van 7 places : 110 €"},
+            _landing_fare_card("Paris ↔ Orly", ("paris", "orly")),
+            _landing_fare_card("Paris ↔ CDG", ("paris", "cdg")),
+            _landing_fare_card("Paris ↔ Disneyland", ("paris", "disneyland")),
         ],
     },
     "airport": {
         "key": "airport",
         "highlighted_title": "Prix fixe dès 45 €",
-        "description": "CDG 60 €, Orly 45 €, Beauvais 180 €. Pancarte, suivi de vol et 60 minutes d’attente offertes.",
+        "description": "CDG 70 €, Orly 45 €, Beauvais 180 €. Pancarte, suivi de vol et 60 minutes d’attente offertes.",
         "seo_title": "VTC aéroport Paris : CDG, Orly, Beauvais | Econnect VTC",
         "seo_description": "Transfert VTC aéroport depuis Paris vers Orly, CDG et Beauvais. Accueil avec pancarte, suivi de vol et prix fixe.",
         "price_cards": [
-            {"route": "Paris ↔ Orly", "price": "45 €", "detail": "Berline · Van 7 places : 110 €"},
-            {"route": "Paris ↔ CDG", "price": "60 €", "detail": "Berline · Van 7 places : 110 €"},
-            {"route": "Paris ↔ Beauvais", "price": "180 €", "detail": "Berline · Van 7 places : 250 €"},
+            _landing_fare_card("Paris ↔ Orly", ("paris", "orly")),
+            _landing_fare_card("Paris ↔ CDG", ("paris", "cdg")),
+            _landing_fare_card("Paris ↔ Beauvais", ("paris", "beauvais")),
         ],
     },
     "disneyland": {
@@ -7676,9 +7753,9 @@ LANDING_PAGE_DEFAULTS = {
         "seo_title": "Transfert Disneyland Paris : prix fixe 70 € | Econnect VTC",
         "seo_description": "Transfert VTC Disneyland Paris vers Paris, CDG ou Orly. Prix fixe de 70 € en berline et 110 € en Van 7 places.",
         "price_cards": [
-            {"route": "Disneyland ↔ Paris", "price": "70 €", "detail": "Berline · Van 7 places : 110 €"},
-            {"route": "Disneyland ↔ CDG", "price": "70 €", "detail": "Berline · Van 7 places : 110 €"},
-            {"route": "Disneyland ↔ Orly", "price": "70 €", "detail": "Berline · Van 7 places : 110 €"},
+            _landing_fare_card("Disneyland ↔ Paris", ("paris", "disneyland")),
+            _landing_fare_card("Disneyland ↔ CDG", ("cdg", "disneyland")),
+            _landing_fare_card("Disneyland ↔ Orly", ("orly", "disneyland")),
         ],
     },
 }
@@ -7688,7 +7765,8 @@ async def get_landing_page_pricing(page_key: str) -> dict:
     if not default:
         raise HTTPException(404, "Landing page non trouvée")
     stored = await db.landing_page_pricing.find_one({"key": page_key}, {"_id": 0})
-    return LandingPagePricing(**{**default, **(stored or {})}).model_dump()
+    page = LandingPagePricing(**{**default, **(stored or {})}).model_dump()
+    return render_landing_page_fares(page, await get_fixed_transfer_fares())
 
 @api_router.get("/landing-pages", response_model=List[LandingPagePricing])
 async def list_landing_page_pricing():
@@ -7705,7 +7783,11 @@ async def update_landing_page_pricing(page_key: str, payload: LandingPagePricing
         raise HTTPException(422, "Identifiant de landing page invalide.")
 
     document = payload.model_dump()
-    build_landing_fixed_fares(document, strict=True)
+    submitted_fares = build_landing_fixed_fares(document, strict=True)
+    current_fares = await get_fixed_transfer_fares()
+    current_fares.update(submitted_fares)
+    await save_fixed_transfer_fares(current_fares)
+    document = render_landing_page_fares(document, current_fares)
     await db.landing_page_pricing.update_one(
         {"key": page_key},
         {"$set": document},
@@ -7764,14 +7846,7 @@ async def delete_admin_vehicle(vehicle_id: str, request: Request):
 
 # ==================== PRICE ESTIMATION ROUTE ====================
 
-FIXED_TRANSFER_FARES = {
-    frozenset(("paris", "cdg")): {"Berline": 60.0, "Van": 110.0},
-    frozenset(("paris", "orly")): {"Berline": 45.0, "Van": 110.0},
-    frozenset(("paris", "beauvais")): {"Berline": 180.0, "Van": 250.0},
-    frozenset(("paris", "disneyland")): {"Berline": 70.0, "Van": 110.0},
-    frozenset(("cdg", "disneyland")): {"Berline": 70.0, "Van": 110.0},
-    frozenset(("orly", "disneyland")): {"Berline": 70.0, "Van": 110.0},
-}
+FIXED_TRANSFER_FARES = DEFAULT_FIXED_TRANSFER_FARES
 
 
 def _haversine_km(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
@@ -7790,21 +7865,25 @@ def _transfer_zone(
     address: Optional[str],
     lat: Optional[float] = None,
     lng: Optional[float] = None,
+    postcode: Optional[str] = None,
 ) -> Optional[str]:
     points = (
         ("disneyland", 48.8674, 2.7836, 10.0),
         ("beauvais", 49.4544, 2.1128, 8.0),
         ("cdg", 49.0097, 2.5479, 9.0),
         ("orly", 48.7262, 2.3652, 7.0),
-        ("paris", 48.8566, 2.3522, 16.0),
     )
+    text = unicodedata.normalize("NFKD", str(address or "")).encode("ASCII", "ignore").decode("ASCII").lower()
+    address_postcode = re.search(r"(?<!\d)(750(?:0[1-9]|1\d|20))(?!\d)", text)
+    normalized_postcode = str(postcode or "").strip()
+    if normalized_postcode or re.search(r"(?<!\d)\d{5}(?!\d)", text):
+        if normalized_postcode in {f"750{number:02d}" for number in range(1, 21)} or address_postcode:
+            return "paris"
+
     if lat is not None and lng is not None:
         for zone, zone_lat, zone_lng, radius in points:
             if _haversine_km(lat, lng, zone_lat, zone_lng) <= radius:
                 return zone
-        return None
-
-    text = unicodedata.normalize("NFKD", str(address or "")).encode("ASCII", "ignore").decode("ASCII").lower()
     text_terms = (
         ("disneyland", "disneyland"),
         ("beauvais", "beauvais"),
@@ -7814,11 +7893,24 @@ def _transfer_zone(
         ("orly", "orly"),
     )
     for term, zone in text_terms:
+        if term in text and lat is not None and lng is not None:
+            return zone
+    return None
+
+
+def _landing_route_zone(label: str) -> Optional[str]:
+    text = unicodedata.normalize("NFKD", str(label or "")).encode("ASCII", "ignore").decode("ASCII").lower()
+    for term, zone in (
+        ("disneyland", "disneyland"),
+        ("beauvais", "beauvais"),
+        ("cdg", "cdg"),
+        ("charles de gaulle", "cdg"),
+        ("roissy", "cdg"),
+        ("orly", "orly"),
+    ):
         if term in text:
             return zone
-    if "paris" in text:
-        return "paris"
-    return None
+    return "paris" if text.strip() == "paris" else None
 
 
 def _fixed_transfer_fare(
@@ -7830,9 +7922,11 @@ def _fixed_transfer_fare(
     dropoff_lat: Optional[float],
     dropoff_lng: Optional[float],
     fixed_fares: Optional[dict] = None,
+    pickup_postcode: Optional[str] = None,
+    dropoff_postcode: Optional[str] = None,
 ) -> Optional[float]:
-    pickup_zone = _transfer_zone(pickup_address, pickup_lat, pickup_lng)
-    dropoff_zone = _transfer_zone(dropoff_address, dropoff_lat, dropoff_lng)
+    pickup_zone = _transfer_zone(pickup_address, pickup_lat, pickup_lng, pickup_postcode)
+    dropoff_zone = _transfer_zone(dropoff_address, dropoff_lat, dropoff_lng, dropoff_postcode)
     if not pickup_zone or not dropoff_zone or pickup_zone == dropoff_zone:
         return None
     fare_source = FIXED_TRANSFER_FARES if fixed_fares is None else fixed_fares
@@ -7858,8 +7952,8 @@ def build_landing_fixed_fares(page: dict, strict: bool = False) -> dict:
             if strict:
                 _invalid_landing_fare()
             continue
-        pickup_zone = _transfer_zone(route_parts[0])
-        dropoff_zone = _transfer_zone(route_parts[1])
+        pickup_zone = _landing_route_zone(route_parts[0])
+        dropoff_zone = _landing_route_zone(route_parts[1])
         if not pickup_zone or not dropoff_zone or pickup_zone == dropoff_zone:
             if strict:
                 _invalid_landing_fare()
@@ -7886,6 +7980,131 @@ def build_landing_fixed_fares(page: dict, strict: bool = False) -> dict:
             _invalid_landing_fare()
     return fares
 
+
+def render_landing_page_fares(page: dict, fixed_fares: dict) -> dict:
+    rendered = copy.deepcopy(page)
+    rendered_cards = []
+    for card in rendered["price_cards"]:
+        route_parts = [part.strip() for part in card["route"].split("↔")]
+        if len(route_parts) != 2:
+            raise HTTPException(422, "Trajet de landing page invalide.")
+        route_key = frozenset((
+            _landing_route_zone(route_parts[0]),
+            _landing_route_zone(route_parts[1]),
+        ))
+        fares = fixed_fares.get(route_key)
+        if not fares:
+            raise HTTPException(422, f"Le trajet {card['route']} ne figure pas dans la grille de forfaits.")
+        rendered_cards.append({
+            **card,
+            "price": f"{fares['Berline']:.0f} €",
+            "detail": f"Berline · Van 7 places : {fares['Van']:.0f} €",
+        })
+    rendered["price_cards"] = rendered_cards
+    if rendered["key"] == "airport":
+        cdg = fixed_fares[frozenset(("paris", "cdg"))]["Berline"]
+        orly = fixed_fares[frozenset(("paris", "orly"))]["Berline"]
+        beauvais = fixed_fares[frozenset(("paris", "beauvais"))]["Berline"]
+        rendered["highlighted_title"] = f"Prix fixe dès {min(cdg, orly, beauvais):.0f} €"
+        rendered["description"] = (
+            f"CDG {cdg:.0f} €, Orly {orly:.0f} €, Beauvais {beauvais:.0f} €. "
+            "Pancarte, suivi de vol et 60 minutes d’attente offertes."
+        )
+    elif rendered["key"] == "disneyland":
+        disney_routes = (
+            fixed_fares[frozenset(("paris", "disneyland"))],
+            fixed_fares[frozenset(("cdg", "disneyland"))],
+            fixed_fares[frozenset(("orly", "disneyland"))],
+        )
+        berline_prices = {fare["Berline"] for fare in disney_routes}
+        van_prices = {fare["Van"] for fare in disney_routes}
+        minimum_berline = min(berline_prices)
+        rendered["highlighted_title"] = f"Prix fixe dès {minimum_berline:.0f} €"
+        if len(berline_prices) == 1 and len(van_prices) == 1:
+            berline = next(iter(berline_prices))
+            van = next(iter(van_prices))
+            rendered["description"] = (
+                f"Paris, CDG ou Orly ↔ Disneyland : {berline:.0f} € en berline, "
+                f"{van:.0f} € en Van 7 places, dans les deux sens."
+            )
+        else:
+            labels = ("Paris", "CDG", "Orly")
+            rendered["description"] = " · ".join(
+                f"{label} ↔ Disneyland : {fare['Berline']:.0f} € Berline / "
+                f"{fare['Van']:.0f} € Van"
+                for label, fare in zip(labels, disney_routes)
+            )
+        rendered["seo_title"] = (
+            f"Transfert Disneyland Paris : prix fixe dès {minimum_berline:.0f} € | Econnect VTC"
+        )
+        rendered["seo_description"] = (
+            "Transfert VTC Disneyland Paris vers Paris, CDG ou Orly. "
+            "Prix fixes affichés selon le trajet et le véhicule."
+        )
+    return rendered
+
+
+async def get_fixed_transfer_fares() -> dict:
+    stored = await db.fixed_transfer_fares.find_one({"key": "landing"}, {"_id": 0, "fares": 1})
+    if not stored:
+        return copy.deepcopy(DEFAULT_FIXED_TRANSFER_FARES)
+    fares = stored.get("fares")
+    if not isinstance(fares, dict):
+        logger.error("Stored fixed transfer fares are malformed")
+        raise HTTPException(503, "Grille de forfaits indisponible.")
+    parsed = {}
+    for route, values in fares.items():
+        zones = tuple(str(route).split(":"))
+        if len(zones) != 2 or not isinstance(values, dict):
+            logger.error("Stored fixed transfer fare route is malformed: %s", route)
+            raise HTTPException(503, "Grille de forfaits indisponible.")
+        normalized_values = {}
+        for category in ("Berline", "Van"):
+            amount = values.get(category)
+            if not isinstance(amount, (int, float)) or not math.isfinite(amount) or amount <= 0:
+                logger.error("Stored fixed transfer fare amount is malformed: %s", route)
+                raise HTTPException(503, "Grille de forfaits indisponible.")
+            normalized_values[category] = float(amount)
+        parsed[frozenset(zones)] = normalized_values
+    required_routes = set(DEFAULT_FIXED_TRANSFER_FARES)
+    if not required_routes.issubset(parsed):
+        logger.error("Stored fixed transfer fares are incomplete")
+        raise HTTPException(503, "Grille de forfaits incomplète.")
+    return parsed
+
+
+async def save_fixed_transfer_fares(fares: dict) -> None:
+    document = {
+        "key": "landing",
+        "fares": {
+            ":".join(sorted(route)): values
+            for route, values in fares.items()
+            if values.get("Berline") and values.get("Van")
+        },
+        "updated_at": datetime.now(timezone.utc),
+    }
+    await db.fixed_transfer_fares.update_one(
+        {"key": "landing"},
+        {"$set": document},
+        upsert=True,
+    )
+
+
+def calculate_transfer_amount(
+    distance_km: float,
+    category: dict,
+    fixed_fare: Optional[float],
+    multiplier: int = 1,
+) -> tuple[float, float, float]:
+    base_price = distance_km * float(category["price_per_km"])
+    final_price = fixed_fare if fixed_fare is not None else max(base_price, float(category["min_fare"]))
+    return (
+        round(base_price * multiplier, 2),
+        round(final_price * multiplier, 2),
+        round(float(category["min_fare"]) * multiplier, 2),
+    )
+
+
 async def get_landing_fixed_fares(page_key: str) -> dict:
     if page_key not in LANDING_PAGE_DEFAULTS:
         raise HTTPException(422, "Landing page de tarification invalide.")
@@ -7904,6 +8123,8 @@ async def calculate_price_estimates(
     pickup_lng: Optional[float] = None,
     dropoff_lat: Optional[float] = None,
     dropoff_lng: Optional[float] = None,
+    pickup_postcode: Optional[str] = None,
+    dropoff_postcode: Optional[str] = None,
     landing_page: Optional[str] = None,
 ) -> List[PriceEstimate]:
     if transfer_type not in {"simple", "retour", "disposition"} or not math.isfinite(distance_km) or not 0 <= distance_km <= 5000 or not math.isfinite(duration_minutes) or not 0 <= duration_minutes <= 10080:
@@ -7919,11 +8140,7 @@ async def calculate_price_estimates(
         except Exception as exc:
             logger.warning("Skipping malformed estimate-price vehicle category %s: %s", category.get("id"), exc)
     multiplier = 2 if transfer_type == "retour" else 1
-    fixed_fares = (
-        await get_landing_fixed_fares(landing_page)
-        if landing_page
-        else FIXED_TRANSFER_FARES
-    )
+    fixed_fares = await get_landing_fixed_fares(landing_page) if landing_page else await get_fixed_transfer_fares()
 
     if transfer_type == "disposition":
         if disposition_hours is None or disposition_hours <= 0:
@@ -7972,8 +8189,8 @@ async def calculate_price_estimates(
     if distance_km <= 0:
         raise HTTPException(status_code=400, detail="La distance doit être positive")
 
-    pickup_zone = _transfer_zone(pickup_address, pickup_lat, pickup_lng)
-    dropoff_zone = _transfer_zone(dropoff_address, dropoff_lat, dropoff_lng)
+    pickup_zone = _transfer_zone(pickup_address, pickup_lat, pickup_lng, pickup_postcode)
+    dropoff_zone = _transfer_zone(dropoff_address, dropoff_lat, dropoff_lng, dropoff_postcode)
     fixed_route = (
         frozenset((pickup_zone, dropoff_zone))
         if pickup_zone and dropoff_zone and pickup_zone != dropoff_zone
@@ -7981,18 +8198,17 @@ async def calculate_price_estimates(
     )
     estimates = []
     for cat in categories:
-        base_price = distance_km * cat["price_per_km"]
         fixed_fare = _fixed_transfer_fare(
             cat["name"], pickup_address, dropoff_address,
             pickup_lat, pickup_lng, dropoff_lat, dropoff_lng,
             fixed_fares,
+            pickup_postcode, dropoff_postcode,
         ) if transfer_type == "simple" else None
-        if landing_page and fixed_fare is None and fixed_route in FIXED_TRANSFER_FARES:
+        if transfer_type == "simple" and fixed_fare is None and fixed_route in fixed_fares:
             continue
-        final_price = fixed_fare if fixed_fare is not None else max(base_price, cat["min_fare"])
-        total_base_price = base_price * multiplier
-        total_final_price = final_price * multiplier
-        total_min_fare = cat["min_fare"] * multiplier
+        total_base_price, total_final_price, total_min_fare = calculate_transfer_amount(
+            distance_km, cat, fixed_fare, multiplier
+        )
 
         estimates.append(PriceEstimate(
             category_id=cat["id"],
@@ -8012,8 +8228,8 @@ async def calculate_price_estimates(
             ),
         ))
 
-    if landing_page and not estimates and fixed_route in FIXED_TRANSFER_FARES:
-        raise HTTPException(422, "Ce trajet n’est pas disponible sur cette landing page.")
+    if transfer_type == "simple" and not estimates and fixed_route in fixed_fares:
+        raise HTTPException(422, "Aucune gamme disponible pour ce forfait.")
 
     return estimates
 
@@ -8030,12 +8246,14 @@ async def estimate_price(
     pickup_lng: Optional[float] = None,
     dropoff_lat: Optional[float] = None,
     dropoff_lng: Optional[float] = None,
+    pickup_postcode: Optional[str] = None,
+    dropoff_postcode: Optional[str] = None,
     landing_page: Optional[str] = None,
 ):
     return await calculate_price_estimates(
         distance_km, duration_minutes, transfer_type, disposition_hours,
         pickup_address, dropoff_address, pickup_lat, pickup_lng, dropoff_lat, dropoff_lng,
-        landing_page,
+        pickup_postcode, dropoff_postcode, landing_page,
     )
 
 # ==================== FINANCIAL ROUTES ====================
@@ -8590,6 +8808,7 @@ async def startup_event():
     await db.bookings.create_index("status")
     await db.vehicle_categories.create_index("id", unique=True)
     await db.landing_page_pricing.create_index("key", unique=True)
+    await db.fixed_transfer_fares.create_index("key", unique=True)
     await db.commission_settings.create_index("id", unique=True)
     await db.invoices.create_index("id", unique=True)
     await db.invoices.create_index("booking_id")

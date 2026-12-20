@@ -1,6 +1,8 @@
+import asyncio
 import copy
 import os
 import sys
+from unittest.mock import AsyncMock, patch
 from pathlib import Path
 
 import pytest
@@ -11,39 +13,77 @@ os.environ.setdefault("DB_NAME", "test")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 
 from server import (
+    BookingCheckoutCreate,
     FIXED_TRANSFER_FARES,
     LANDING_PAGE_DEFAULTS,
+    PriceEstimate,
+    _resolve_client_booking_price,
     _fixed_transfer_fare,
     build_landing_fixed_fares,
+    calculate_transfer_amount,
+    render_landing_page_fares,
 )
 
 
-def _fare(page_key, pickup, dropoff, category="Berline"):
+ZONE_POINTS = {
+    "paris": ("1 Rue de Rivoli, 75001 Paris, France", 48.8556, 2.3469, "75001"),
+    "orly": ("Aéroport de Paris-Orly, 94390 Orly, France", 48.7262, 2.3652, "94390"),
+    "cdg": ("Paris Charles de Gaulle CDG, Terminal 2F", 49.0097, 2.5479, "95700"),
+    "beauvais": ("Aéroport Beauvais, 60000 Tillé, France", 49.4544, 2.1128, "60000"),
+    "disneyland": ("Disneyland Paris, 77777 Chessy, France", 48.8674, 2.7836, "77777"),
+}
+
+
+def _fare(page_key, pickup_zone, dropoff_zone, category="Berline"):
     fares = build_landing_fixed_fares(LANDING_PAGE_DEFAULTS[page_key])
+    pickup, pickup_lat, pickup_lng, pickup_postcode = ZONE_POINTS[pickup_zone]
+    dropoff, dropoff_lat, dropoff_lng, dropoff_postcode = ZONE_POINTS[dropoff_zone]
     return _fixed_transfer_fare(
         category,
         pickup,
         dropoff,
-        None,
-        None,
-        None,
-        None,
+        pickup_lat,
+        pickup_lng,
+        dropoff_lat,
+        dropoff_lng,
         fares,
+        pickup_postcode,
+        dropoff_postcode,
     )
 
 
-def test_each_landing_pricing_card_drives_the_estimate():
-    assert _fare("paris", "Paris, France", "Aéroport de Paris-Orly") == 45
-    assert _fare("paris", "Paris, France", "Paris Charles de Gaulle CDG") == 60
-    assert _fare("paris", "Paris, France", "Disneyland Paris") == 70
+@pytest.mark.parametrize("category,expected", [("Berline", 45), ("Van", 110)])
+@pytest.mark.parametrize("pickup,dropoff", [("paris", "orly"), ("orly", "paris")])
+def test_paris_orly_fare_in_both_directions(pickup, dropoff, category, expected):
+    assert _fare("airport", pickup, dropoff, category) == expected
 
-    assert _fare("airport", "Paris, France", "Aéroport de Paris-Orly") == 45
-    assert _fare("airport", "Paris, France", "Roissy Charles de Gaulle") == 60
-    assert _fare("airport", "Paris, France", "Aéroport Beauvais") == 180
 
-    assert _fare("disneyland", "Disneyland Paris", "Paris, France") == 70
-    assert _fare("disneyland", "Disneyland Paris", "Roissy CDG", "Van") == 110
-    assert _fare("disneyland", "Orly", "Disneyland Paris", "Van") == 110
+@pytest.mark.parametrize("category,expected", [("Berline", 70), ("Van", 110)])
+@pytest.mark.parametrize("pickup,dropoff", [("paris", "cdg"), ("cdg", "paris")])
+def test_paris_cdg_fare_in_both_directions(pickup, dropoff, category, expected):
+    assert _fare("airport", pickup, dropoff, category) == expected
+
+
+@pytest.mark.parametrize("category,expected", [("Berline", 70), ("Van", 110)])
+@pytest.mark.parametrize(
+    "pickup,dropoff",
+    [
+        ("paris", "disneyland"),
+        ("disneyland", "paris"),
+        ("cdg", "disneyland"),
+        ("disneyland", "cdg"),
+        ("orly", "disneyland"),
+        ("disneyland", "orly"),
+    ],
+)
+def test_disney_fares_in_both_directions(pickup, dropoff, category, expected):
+    assert _fare("disneyland", pickup, dropoff, category) == expected
+
+
+@pytest.mark.parametrize("category,expected", [("Berline", 180), ("Van", 250)])
+@pytest.mark.parametrize("pickup,dropoff", [("paris", "beauvais"), ("beauvais", "paris")])
+def test_beauvais_fare_in_both_directions(pickup, dropoff, category, expected):
+    assert _fare("airport", pickup, dropoff, category) == expected
 
 
 def test_admin_edits_override_the_coded_defaults_for_each_landing():
@@ -51,19 +91,22 @@ def test_admin_edits_override_the_coded_defaults_for_each_landing():
         edited_page = copy.deepcopy(LANDING_PAGE_DEFAULTS[page_key])
         edited_page["price_cards"][0]["price"] = f"{expected_price} €"
         fares = build_landing_fixed_fares(edited_page)
-        route = edited_page["price_cards"][0]["route"]
-        pickup, dropoff = [part.strip() for part in route.split("↔")]
-        actual = _fixed_transfer_fare(
-            "Berline",
-            pickup,
-            dropoff,
-            None,
-            None,
-            None,
-            None,
-            fares,
-        )
+        route_key = {
+            "paris": frozenset(("paris", "orly")),
+            "airport": frozenset(("paris", "orly")),
+            "disneyland": frozenset(("paris", "disneyland")),
+        }[page_key]
+        actual = fares[route_key]["Berline"]
         assert actual == expected_price
+
+
+def test_one_updated_fare_is_rendered_on_every_landing_that_advertises_it():
+    fares = copy.deepcopy(FIXED_TRANSFER_FARES)
+    fares[frozenset(("paris", "cdg"))]["Berline"] = 73
+    paris = render_landing_page_fares(LANDING_PAGE_DEFAULTS["paris"], fares)
+    airport = render_landing_page_fares(LANDING_PAGE_DEFAULTS["airport"], fares)
+    assert paris["price_cards"][1]["price"] == "73 €"
+    assert airport["price_cards"][1]["price"] == "73 €"
 
 
 def test_incomplete_landing_card_is_rejected():
@@ -93,3 +136,78 @@ def test_every_advertised_route_is_a_global_fixed_route():
         for route_key in build_landing_fixed_fares(page)
     }
     assert advertised_routes.issubset(FIXED_TRANSFER_FARES)
+
+
+def test_only_paris_postcodes_75001_through_75020_match_the_paris_zone():
+    for district in range(1, 21):
+        assert _fixed_transfer_fare(
+            "Berline",
+            "Adresse, Paris, France", "Terminal 2F, CDG",
+            48.86, 2.35, 49.0097, 2.5479,
+            FIXED_TRANSFER_FARES,
+            f"750{district:02d}", "95700",
+        ) == 70
+    assert _fixed_transfer_fare(
+        "Berline",
+        "Adresse, Rungis, France", "Terminal 2F, CDG",
+        48.86, 2.35, 49.0097, 2.5479,
+        FIXED_TRANSFER_FARES,
+        "94150", "95700",
+    ) is None
+    assert _fixed_transfer_fare(
+        "Berline",
+        "Adresse, Paris, France", "Terminal 2F, CDG",
+        48.86, 2.35, 49.0097, 2.5479,
+        FIXED_TRANSFER_FARES,
+        "75021", "95700",
+    ) is None
+
+
+def test_route_outside_the_grid_keeps_distance_pricing():
+    fixed_fare = _fixed_transfer_fare(
+        "Berline",
+        "10 Avenue du Général de Gaulle, Versailles", "Terminal 2F, CDG",
+        48.796, 2.125, 49.0097, 2.5479,
+        FIXED_TRANSFER_FARES,
+        "78000", "95700",
+    )
+    base, final, minimum = calculate_transfer_amount(
+        34, {"price_per_km": 2.5, "min_fare": 25}, fixed_fare
+    )
+    assert fixed_fare is None
+    assert (base, final, minimum) == (85, 85, 25)
+
+
+def test_checkout_replaces_the_client_price_with_the_current_fixed_fare():
+    booking = BookingCheckoutCreate(
+        pickup_address="1 Rue de Rivoli, 75001 Paris, France",
+        dropoff_address="Aéroport Charles de Gaulle, Terminal 2F, 95700",
+        pickup_lat=48.8556,
+        pickup_lng=2.3469,
+        dropoff_lat=49.0097,
+        dropoff_lng=2.5479,
+        pickup_postcode="75001",
+        dropoff_postcode="95700",
+        pickup_date="20/06/2027",
+        pickup_time="10:30",
+        transfer_type="simple",
+        vehicle_category_id="berline",
+        distance_km=30,
+        duration_minutes=40,
+        estimated_price=75,
+    )
+    estimate = PriceEstimate(
+        category_id="berline",
+        category_name="Berline",
+        distance_km=30,
+        duration_minutes=40,
+        base_price=75,
+        final_price=70,
+        min_fare=25,
+        price_per_km=2.5,
+        pricing_basis="fixed",
+    )
+    with patch("server.get_fixed_transfer_fares", AsyncMock(return_value=FIXED_TRANSFER_FARES)), \
+         patch("server.calculate_price_estimates", AsyncMock(return_value=[estimate])):
+        resolved = asyncio.run(_resolve_client_booking_price(booking))
+    assert resolved == 70

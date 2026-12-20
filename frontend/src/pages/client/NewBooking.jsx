@@ -143,6 +143,9 @@ const NewBooking = () => {
       distance,
       duration,
       dispositionHours,
+      pickup,
+      dropoff,
+      addresses: bookingRoute.addresses,
     });
     if (!queryString) return;
     
@@ -168,7 +171,7 @@ const NewBooking = () => {
     } finally {
       if (!signal.aborted) setEstimatingPrice(false);
     }
-  }, [distance, dispositionHours, duration, transferType]);
+  }, [bookingRoute.addresses, distance, dispositionHours, dropoff, duration, pickup, transferType]);
 
   useEffect(() => {
     setPriceEstimates([]);
@@ -269,7 +272,10 @@ const NewBooking = () => {
     console.info('Vehicle card badge data:', badgeDebug);
   }, [categories, priceEstimates, enableDebugLogging]);
 
-  const sortedCategories = [...categories].sort((a, b) => {
+  const sortedCategories = categories.filter((category) => (
+    priceEstimates.length === 0
+      || findPriceEstimateForCategory(priceEstimates, category.id, category.name)
+  )).sort((a, b) => {
     const aPresentation = getVehicleCategoryPresentation(a.name);
     const bPresentation = getVehicleCategoryPresentation(b.name);
     return (aPresentation?.order ?? 99) - (bPresentation?.order ?? 99);
