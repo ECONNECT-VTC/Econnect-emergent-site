@@ -197,7 +197,8 @@ def test_comfort_classique_receives_the_berline_fare():
         ("95700", 49.0060, 2.5140),
         ("93290", 48.9530, 2.5730),
         ("77290", 49.0665, 2.6160),
-        ("77990", 49.0045, 2.5800),
+        ("77990", 49.0290, 2.5800),
+        ("77990", 49.0180, 2.5960),
     ],
 )
 def test_cdg_service_towns_receive_the_fixed_fare(postcode, lat, lng):
@@ -210,7 +211,16 @@ def test_cdg_service_towns_receive_the_fixed_fare(postcode, lat, lng):
     ) == 70
 
 
-@pytest.mark.parametrize("lat,lng", [(49.0060, 2.5140), (49.0665, 2.6160), (48.9530, 2.5730)])
+@pytest.mark.parametrize(
+    "lat,lng",
+    [
+        (49.0060, 2.5140),
+        (49.0290, 2.5800),
+        (49.0180, 2.5960),
+        (49.0665, 2.6160),
+        (48.9530, 2.5730),
+    ],
+)
 def test_cdg_service_towns_without_postcode_use_selected_coordinates(lat, lng):
     assert _fixed_transfer_fare(
         "Berline",

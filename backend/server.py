@@ -7882,7 +7882,8 @@ PARIS_INTRAMURAL_POLYGON = (
 CDG_SERVICE_POSTCODES = frozenset(("95700", "93290", "77290", "77990"))
 CDG_SERVICE_POINTS = (
     (49.0060, 2.5140),  # Roissy-en-France
-    (49.0045, 2.5800),  # Mauregard
+    (49.0290, 2.5800),  # Mauregard
+    (49.0180, 2.5960),  # Le Mesnil-Amelot
     (49.0665, 2.6160),  # Mitry-Mory
     (48.9530, 2.5730),  # Tremblay-en-France
 )
