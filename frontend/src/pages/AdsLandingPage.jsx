@@ -703,11 +703,6 @@ const AdsLandingPage = ({ variant = 'paris' }) => {
         </div>
       </footer>
 
-      <div className="fixed inset-x-0 bottom-0 z-50 border-t border-white/10 bg-[#080808]/95 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur-xl sm:hidden">
-        <button type="button" onClick={scrollToQuote} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#D4AF37] to-[#F3D67A] font-bold text-black">
-          Réserver mon VTC <ArrowRight size={19} weight="bold" />
-        </button>
-      </div>
     </main>
   );
 };
