@@ -7719,7 +7719,7 @@ def _landing_fare_card(route: str, route_zones: tuple[str, str]):
     return {
         "route": route,
         "price": f"{fares['Berline']:.0f} €",
-        "detail": f"Berline · Van 7 places : {fares['Van']:.0f} €",
+        "detail": f"Van 7 places : {fares['Van']:.0f} €",
     }
 
 
@@ -8019,7 +8019,7 @@ def build_landing_fixed_fares(page: dict, strict: bool = False) -> dict:
             category_fares["Berline"] = berline_price
 
         van_match = re.search(
-            r"van(?:\s+7\s+places)?\s*:\s*(\d+(?:[.,]\d+)?)\s*€",
+            r"(?:berline\s*·\s*)?van(?:\s+7\s+places)?\s*:\s*(\d+(?:[.,]\d+)?)\s*€",
             card["detail"],
             re.IGNORECASE,
         )
@@ -8052,7 +8052,7 @@ def render_landing_page_fares(page: dict, fixed_fares: dict) -> dict:
         rendered_cards.append({
             **card,
             "price": f"{fares['Berline']:.0f} €",
-            "detail": f"Berline · Van 7 places : {fares['Van']:.0f} €",
+            "detail": f"Van 7 places : {fares['Van']:.0f} €",
         })
     rendered["price_cards"] = rendered_cards
     if rendered["key"] == "airport":
