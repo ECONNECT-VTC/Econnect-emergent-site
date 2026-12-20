@@ -1,6 +1,13 @@
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
+export function normalizePassengerCount(value, fallback = '0', minimum = 0) {
+  if (value == null || String(value).trim() === '') return fallback;
+  const number = Number(value);
+  if (!Number.isInteger(number) || number < minimum || number > 7) return fallback;
+  return String(number);
+}
+
 export function passengerDetailsError(total, children, infants, babySeats, boosters) {
   const values = [total, children, infants, babySeats, boosters].map(Number);
   if ([total, children, infants, babySeats, boosters].some((value) => String(value).trim() === '')

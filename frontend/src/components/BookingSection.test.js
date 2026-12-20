@@ -270,6 +270,42 @@ describe('BookingSection', () => {
     log.mockRestore();
   });
 
+  it('repairs blank passenger values restored from an older checkout draft', async () => {
+    mockReadBookingCheckoutDraft.mockReturnValue({
+      step: 2,
+      date: '2026-11-10T10:00:00.000Z',
+      time: '10:30',
+      transferType: 'simple',
+      pickup: 'Paris',
+      dropoff: 'CDG',
+      distanceKm: '28.5',
+      selectedCategory: 'Berline',
+      passengerCount: '',
+      childCount: '',
+      infantCount: '',
+      babySeatCount: '',
+      boosterCount: '',
+    });
+    axios.post.mockResolvedValue({
+      data: [{ category_id: 'berline-id', category_name: 'Berline', final_price: 75 }],
+    });
+
+    await act(async () => root.render(<BookingSection />));
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(container.querySelector('#public-passengers-children').value).toBe('0');
+    expect(container.querySelector('#public-passengers-infants').value).toBe('0');
+    expect(container.querySelector('#public-passengers-boosters').value).toBe('0');
+    await act(async () => container.querySelector('[data-testid="continue-booking-step-3"]').closest('form').dispatchEvent(
+      new Event('submit', { bubbles: true, cancelable: true })
+    ));
+    expect(container.querySelector('[data-testid="booking-confirmation-form"]')).not.toBeNull();
+    expect(container.textContent).not.toContain('Indiquez un nombre entier valide');
+  });
+
   it('blocks an old checkout draft without geocoded addresses after authentication', async () => {
     mockReadBookingCheckoutDraft.mockReturnValue({
       autoPayAfterAuth: true, step: 3,
