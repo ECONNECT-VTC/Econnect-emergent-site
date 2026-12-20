@@ -89,6 +89,7 @@ jest.mock('framer-motion', () => {
   };
 }, { virtual: true });
 jest.mock('@phosphor-icons/react', () => ({
+  ArrowLeft: () => null,
   ArrowRight: () => null,
   Briefcase: () => null,
   Calendar: () => null,
@@ -215,6 +216,16 @@ describe('BookingSection', () => {
     expect(query.get('duration_minutes')).toBe('36');
     expect(query.get('pickup_postcode')).toBe('75010');
     expect(query.get('dropoff_postcode')).toBe('95700');
+    await act(async () => container.querySelector('[data-testid="booking-form"]').dispatchEvent(
+      new Event('submit', { bubbles: true, cancelable: true })
+    ));
+    ['Berline', 'Green', 'Luxe', 'Van'].forEach((category) => {
+      expect(container.querySelector(`[data-testid="vehicle-cat-${category}"]`)).not.toBeNull();
+    });
+    await act(async () => container.querySelector('[data-testid="previous-booking-step"]').click());
+    expect(container.querySelector('[data-testid="booking-form"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="pickup-input"]').value).toBe(pickup.label);
+    expect(container.querySelector('[data-testid="dropoff-input"]').value).toBe(dropoff.label);
     await act(async () => container.querySelector('[data-testid="booking-form"]').dispatchEvent(
       new Event('submit', { bubbles: true, cancelable: true })
     ));

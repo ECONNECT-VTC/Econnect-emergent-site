@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
-import { MapPin, Calendar, Clock, ArrowRight, CarSimple, Timer, Users, Briefcase, Lock } from '@phosphor-icons/react';
+import { MapPin, Calendar, Clock, ArrowLeft, ArrowRight, CarSimple, Timer, Users, Briefcase, Lock } from '@phosphor-icons/react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -302,6 +302,12 @@ const BookingSection = () => {
     setStep(2);
   };
 
+  const handlePreviousStep = () => {
+    setBookingError('');
+    if (step === 2) setStep(1);
+    else if (step === 3 || step === 'auth') setStep(2);
+  };
+
   const handleStep2Submit = (e) => {
     e.preventDefault();
     if (!selectedCategory) {
@@ -341,7 +347,7 @@ const BookingSection = () => {
 
   const displayedVehicleCategories = useMemo(
     () => {
-      const categories = VEHICLE_CATEGORIES.map((category) => {
+      return VEHICLE_CATEGORIES.map((category) => {
         const adminCategory = findVehicleCategoryForPresentation(
           pricingCategories,
           VEHICLE_CATEGORY_CONFIG.find((entry) => entry.backendName === category.id)
@@ -357,11 +363,8 @@ const BookingSection = () => {
             : category.luggage,
         };
       });
-      return priceEstimates.length
-        ? categories.filter((category) => findDispositionEstimateForCategory(priceEstimates, category.id))
-        : categories;
     },
-    [priceEstimates, pricingCategories]
+    [pricingCategories]
   );
 
   const getCategoryStartingPrice = useCallback(
@@ -721,9 +724,23 @@ const BookingSection = () => {
             </div>
 
             <div className="mb-4 flex items-center justify-between">
-              <span className="text-sm text-[#A1A1AA]">
-                {stepIndicatorText}
-              </span>
+              <div className="flex items-center gap-2">
+                {(step === 2 || step === 3 || step === 'auth') && (
+                  <button
+                    type="button"
+                    onClick={handlePreviousStep}
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[#A1A1AA] transition hover:bg-white/5 hover:text-[#D4AF37]"
+                    aria-label="Revenir à l’étape précédente"
+                    title="Étape précédente"
+                    data-testid="previous-booking-step"
+                  >
+                    <ArrowLeft size={16} weight="bold" />
+                  </button>
+                )}
+                <span className="text-sm text-[#A1A1AA]">
+                  {stepIndicatorText}
+                </span>
+              </div>
               {(step === 2 || step === 3 || step === 'auth') && (
                 <button
                   type="button"
