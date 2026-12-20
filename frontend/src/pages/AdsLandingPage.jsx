@@ -445,7 +445,7 @@ const AdsLandingPage = ({ variant = 'paris' }) => {
                 onClick={trackWhatsAppClick}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex min-h-14 items-center justify-center gap-2 rounded-full border border-white/15 bg-white/5 px-7 font-semibold transition hover:border-[#25D366]/60 hover:bg-[#25D366]/10"
+                className="hidden min-h-14 items-center justify-center gap-2 rounded-full border border-white/15 bg-white/5 px-7 font-semibold transition hover:border-[#25D366]/60 hover:bg-[#25D366]/10 min-[769px]:inline-flex"
               >
                 <WhatsappLogo size={21} weight="fill" className="text-[#25D366]" />
                 Discuter sur WhatsApp
