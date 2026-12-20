@@ -13,7 +13,11 @@ it('converts geocoder longitude/latitude to Leaflet coordinates and includes add
     geometry: { coordinates: [2.355, 48.88] },
   }, { properties: {}, geometry: { coordinates: [999, 999] } }] } });
   const result = await searchAddresses('Gare du Nord');
-  expect(result).toEqual([{ label: 'Gare du Nord, 18 Rue de Dunkerque, 75010, Paris', position: [48.88, 2.355] }]);
+  expect(result).toEqual([{
+    label: 'Gare du Nord, 18 Rue de Dunkerque, 75010, Paris',
+    position: [48.88, 2.355],
+    postcode: '75010',
+  }]);
   expect(axios.post.mock.calls[0][1].q).toBe('Gare du Nord');
 });
 
@@ -27,6 +31,26 @@ it('maps saved booking coordinates without guessing values for historical addres
   const payload = { pickup_address: 'Paris', dropoff_address: 'CDG', ...bookingCoordinates({ pickup, dropoff }) };
   expect(addressesFromBooking(payload)).toEqual({ pickup, dropoff });
   expect(() => bookingCoordinates({ pickup, dropoff: null })).toThrow('géocodez');
+});
+
+it('preserves geocoder postcodes in booking pricing coordinates', () => {
+  const addresses = {
+    pickup: { ...pickup, postcode: '75001' },
+    dropoff: { ...dropoff, postcode: '95700' },
+  };
+  expect(bookingCoordinates(addresses)).toEqual({
+    pickup_lat: 48.85,
+    pickup_lng: 2.35,
+    dropoff_lat: 49.01,
+    dropoff_lng: 2.55,
+    pickup_postcode: '75001',
+    dropoff_postcode: '95700',
+  });
+  expect(addressesFromBooking({
+    pickup_address: pickup.label,
+    dropoff_address: dropoff.label,
+    ...bookingCoordinates(addresses),
+  })).toEqual(addresses);
 });
 
 it('converts driving metres/seconds and route geometry for map and pricing', async () => {

@@ -196,6 +196,14 @@ const BookingSection = () => {
     const params = new URLSearchParams({
       transfer_type: transferType, distance_km: String(km), duration_minutes: durationMinutes || '0',
     });
+    if (bookingRoute.geocoded) {
+      const coordinates = bookingCoordinates(bookingRoute.addresses);
+      params.set('pickup_address', pickup);
+      params.set('dropoff_address', dropoff);
+      Object.entries(coordinates).forEach(([key, value]) => {
+        if (value !== null && value !== undefined && value !== '') params.set(key, String(value));
+      });
+    }
     axios
       .post(`${API_URL}/api/estimate-price?${params}`, {}, {
         withCredentials: true,
@@ -222,7 +230,7 @@ const BookingSection = () => {
         if (!controller.signal.aborted) setEstimatingPrice(false);
       });
     return () => controller.abort();
-  }, [distanceKm, durationMinutes, transferType]);
+  }, [bookingRoute.addresses, bookingRoute.geocoded, distanceKm, dropoff, durationMinutes, pickup, transferType]);
 
   const getFormattedDispositionPrice = useCallback((categoryId) => {
     if (loadingDispositionPrices) {
@@ -332,23 +340,28 @@ const BookingSection = () => {
   );
 
   const displayedVehicleCategories = useMemo(
-    () => VEHICLE_CATEGORIES.map((category) => {
-      const adminCategory = findVehicleCategoryForPresentation(
-        pricingCategories,
-        VEHICLE_CATEGORY_CONFIG.find((entry) => entry.backendName === category.id)
-      );
-      if (!adminCategory) return category;
+    () => {
+      const categories = VEHICLE_CATEGORIES.map((category) => {
+        const adminCategory = findVehicleCategoryForPresentation(
+          pricingCategories,
+          VEHICLE_CATEGORY_CONFIG.find((entry) => entry.backendName === category.id)
+        );
+        if (!adminCategory) return category;
 
-      return {
-        ...category,
-        name: getVehicleCategoryDisplayName(adminCategory) || category.name,
-        passengers: Number(adminCategory.max_passengers) || category.passengers,
-        luggage: Number.isFinite(Number(adminCategory.max_luggage))
-          ? Number(adminCategory.max_luggage)
-          : category.luggage,
-      };
-    }),
-    [pricingCategories]
+        return {
+          ...category,
+          name: getVehicleCategoryDisplayName(adminCategory) || category.name,
+          passengers: Number(adminCategory.max_passengers) || category.passengers,
+          luggage: Number.isFinite(Number(adminCategory.max_luggage))
+            ? Number(adminCategory.max_luggage)
+            : category.luggage,
+        };
+      });
+      return priceEstimates.length
+        ? categories.filter((category) => findDispositionEstimateForCategory(priceEstimates, category.id))
+        : categories;
+    },
+    [priceEstimates, pricingCategories]
   );
 
   const getCategoryStartingPrice = useCallback(

@@ -188,8 +188,8 @@ describe('BookingSection', () => {
     axios.get.mockImplementation((url, options) => url.endsWith('/api/booking-terms')
       ? Promise.resolve({ data: { enabled: true, version: '2026-11-04', title: 'CGV', sections: [] } })
       : get(url, options));
-    const pickup = { label: 'Gare du Nord, Paris', position: [48.88, 2.35] };
-    const dropoff = { label: 'Aéroport CDG', position: [49.01, 2.55] };
+    const pickup = { label: 'Gare du Nord, Paris 75010', position: [48.88, 2.35], postcode: '75010' };
+    const dropoff = { label: 'Aéroport CDG Terminal 2F, 95700', position: [49.01, 2.55], postcode: '95700' };
     const route = { distanceKm: 28.5, durationMinutes: 36, positions: [pickup.position, dropoff.position] };
     mockReadBookingCheckoutDraft.mockReturnValue({
       step: 1, date: '2026-11-10T10:00:00.000Z', time: '10:30', transferType: 'simple',
@@ -213,6 +213,8 @@ describe('BookingSection', () => {
     const query = new URL(axios.post.mock.calls.at(-1)[0]).searchParams;
     expect(query.get('distance_km')).toBe('28.5');
     expect(query.get('duration_minutes')).toBe('36');
+    expect(query.get('pickup_postcode')).toBe('75010');
+    expect(query.get('dropoff_postcode')).toBe('95700');
     await act(async () => container.querySelector('[data-testid="booking-form"]').dispatchEvent(
       new Event('submit', { bubbles: true, cancelable: true })
     ));
@@ -245,6 +247,7 @@ describe('BookingSection', () => {
       pickup_lat: pickup.position[0], pickup_lng: pickup.position[1],
       dropoff_lat: dropoff.position[0], dropoff_lng: dropoff.position[1],
       pickup_address: pickup.label, dropoff_address: dropoff.label,
+      pickup_postcode: '75010', dropoff_postcode: '95700',
       distance_km: 28.5, duration_minutes: 36, estimated_price: 75,
       passenger_count: 3, adult_count: 1, child_count: 1, infant_count: 1,
       baby_seat_count: 1, booster_seat_count: 1,

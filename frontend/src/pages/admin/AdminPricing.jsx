@@ -248,9 +248,8 @@ const AdminPricing = () => {
         landingDraft,
         { withCredentials: true }
       );
-      setLandingPages((current) => current.map((page) => (
-        page.key === landingKey ? response.data : page
-      )));
+      const refreshed = await axios.get(`${API_URL}/api/landing-pages`);
+      setLandingPages(Array.isArray(refreshed.data) ? refreshed.data : [response.data]);
       setLandingDraft(response.data);
     } catch (saveError) {
       setLandingError(parseApiError(saveError, 'Impossible d’enregistrer les prix.'));
