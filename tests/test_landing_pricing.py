@@ -14,14 +14,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 
 from server import (
     BookingCheckoutCreate,
+    DEFAULT_FIXED_TRANSFER_FARES,
     FIXED_TRANSFER_FARES,
     LANDING_PAGE_DEFAULTS,
     PriceEstimate,
+    FIXED_TRANSFER_FARES_SCHEMA_VERSION,
     _resolve_client_booking_price,
     _fixed_transfer_fare,
     build_landing_fixed_fares,
     calculate_transfer_amount,
+    migrate_fixed_transfer_fares,
     render_landing_page_fares,
+    save_fixed_transfer_fares,
 )
 
 
@@ -80,7 +84,7 @@ def test_disney_fares_in_both_directions(pickup, dropoff, category, expected):
     assert _fare("disneyland", pickup, dropoff, category) == expected
 
 
-@pytest.mark.parametrize("category,expected", [("Berline", 180), ("Van", 250)])
+@pytest.mark.parametrize("category,expected", [("Berline", 150), ("Van", 250)])
 @pytest.mark.parametrize("pickup,dropoff", [("paris", "beauvais"), ("beauvais", "paris")])
 def test_beauvais_fare_in_both_directions(pickup, dropoff, category, expected):
     assert _fare("airport", pickup, dropoff, category) == expected
@@ -211,3 +215,38 @@ def test_checkout_replaces_the_client_price_with_the_current_fixed_fare():
          patch("server.calculate_price_estimates", AsyncMock(return_value=[estimate])):
         resolved = asyncio.run(_resolve_client_booking_price(booking))
     assert resolved == 70
+
+
+def test_old_fare_schema_is_migrated_once_to_the_validated_grid():
+    fake_db = type("DB", (), {})()
+    fake_db.fixed_transfer_fares = type("Collection", (), {})()
+    fake_db.fixed_transfer_fares.find_one = AsyncMock(
+        return_value={"schema_version": FIXED_TRANSFER_FARES_SCHEMA_VERSION - 1}
+    )
+    with patch("server.db", fake_db), \
+         patch("server.save_fixed_transfer_fares", AsyncMock()) as save:
+        asyncio.run(migrate_fixed_transfer_fares())
+    save.assert_awaited_once_with(DEFAULT_FIXED_TRANSFER_FARES)
+
+
+def test_current_fare_schema_keeps_admin_changes():
+    fake_db = type("DB", (), {})()
+    fake_db.fixed_transfer_fares = type("Collection", (), {})()
+    fake_db.fixed_transfer_fares.find_one = AsyncMock(
+        return_value={"schema_version": FIXED_TRANSFER_FARES_SCHEMA_VERSION}
+    )
+    with patch("server.db", fake_db), \
+         patch("server.save_fixed_transfer_fares", AsyncMock()) as save:
+        asyncio.run(migrate_fixed_transfer_fares())
+    save.assert_not_awaited()
+
+
+def test_future_admin_saves_are_schema_versioned():
+    collection = type("Collection", (), {})()
+    collection.update_one = AsyncMock()
+    fake_db = type("DB", (), {})()
+    fake_db.fixed_transfer_fares = collection
+    with patch("server.db", fake_db):
+        asyncio.run(save_fixed_transfer_fares(DEFAULT_FIXED_TRANSFER_FARES))
+    document = collection.update_one.await_args.args[1]["$set"]
+    assert document["schema_version"] == FIXED_TRANSFER_FARES_SCHEMA_VERSION

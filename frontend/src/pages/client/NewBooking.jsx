@@ -272,10 +272,7 @@ const NewBooking = () => {
     console.info('Vehicle card badge data:', badgeDebug);
   }, [categories, priceEstimates, enableDebugLogging]);
 
-  const sortedCategories = categories.filter((category) => (
-    priceEstimates.length === 0
-      || findPriceEstimateForCategory(priceEstimates, category.id, category.name)
-  )).sort((a, b) => {
+  const sortedCategories = [...categories].sort((a, b) => {
     const aPresentation = getVehicleCategoryPresentation(a.name);
     const bPresentation = getVehicleCategoryPresentation(b.name);
     return (aPresentation?.order ?? 99) - (bPresentation?.order ?? 99);

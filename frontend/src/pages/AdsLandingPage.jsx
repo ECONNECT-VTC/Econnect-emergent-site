@@ -64,7 +64,7 @@ const pages = {
     eyebrow: 'Transfert aéroport Paris',
     title: 'Transfert aéroport Paris',
     highlightedTitle: 'Prix fixe dès 45 €',
-    description: 'CDG 70 €, Orly 45 €, Beauvais 180 €. Pancarte, suivi de vol et 60 minutes d’attente offertes.',
+    description: 'CDG 70 €, Orly 45 €, Beauvais 150 €. Pancarte, suivi de vol et 60 minutes d’attente offertes.',
     priceCards: [],
     seoTitle: 'VTC aéroport Paris : CDG, Orly, Beauvais | Econnect VTC',
     seoDescription: 'Transfert VTC aéroport depuis Paris vers Orly, CDG et Beauvais. Accueil avec pancarte, suivi de vol et prix fixe.',

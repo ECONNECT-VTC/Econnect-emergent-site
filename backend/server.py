@@ -7702,10 +7702,12 @@ async def delete_vehicle_category(category_id: str, request: Request):
     await delete_unreferenced_vehicle_image(category.get("image_url"))
     return {"message": "Catégorie supprimée"}
 
+FIXED_TRANSFER_FARES_SCHEMA_VERSION = 2
+
 DEFAULT_FIXED_TRANSFER_FARES = {
     frozenset(("paris", "cdg")): {"Berline": 70.0, "Van": 110.0},
     frozenset(("paris", "orly")): {"Berline": 45.0, "Van": 110.0},
-    frozenset(("paris", "beauvais")): {"Berline": 180.0, "Van": 250.0},
+    frozenset(("paris", "beauvais")): {"Berline": 150.0, "Van": 250.0},
     frozenset(("paris", "disneyland")): {"Berline": 70.0, "Van": 110.0},
     frozenset(("cdg", "disneyland")): {"Berline": 70.0, "Van": 110.0},
     frozenset(("orly", "disneyland")): {"Berline": 70.0, "Van": 110.0},
@@ -7737,7 +7739,7 @@ LANDING_PAGE_DEFAULTS = {
     "airport": {
         "key": "airport",
         "highlighted_title": "Prix fixe dès 45 €",
-        "description": "CDG 70 €, Orly 45 €, Beauvais 180 €. Pancarte, suivi de vol et 60 minutes d’attente offertes.",
+        "description": "CDG 70 €, Orly 45 €, Beauvais 150 €. Pancarte, suivi de vol et 60 minutes d’attente offertes.",
         "seo_title": "VTC aéroport Paris : CDG, Orly, Beauvais | Econnect VTC",
         "seo_description": "Transfert VTC aéroport depuis Paris vers Orly, CDG et Beauvais. Accueil avec pancarte, suivi de vol et prix fixe.",
         "price_cards": [
@@ -8076,6 +8078,7 @@ async def get_fixed_transfer_fares() -> dict:
 async def save_fixed_transfer_fares(fares: dict) -> None:
     document = {
         "key": "landing",
+        "schema_version": FIXED_TRANSFER_FARES_SCHEMA_VERSION,
         "fares": {
             ":".join(sorted(route)): values
             for route, values in fares.items()
@@ -8087,6 +8090,19 @@ async def save_fixed_transfer_fares(fares: dict) -> None:
         {"key": "landing"},
         {"$set": document},
         upsert=True,
+    )
+
+
+async def migrate_fixed_transfer_fares() -> None:
+    stored = await db.fixed_transfer_fares.find_one(
+        {"key": "landing"}, {"_id": 0, "schema_version": 1}
+    )
+    if stored and stored.get("schema_version") == FIXED_TRANSFER_FARES_SCHEMA_VERSION:
+        return
+    await save_fixed_transfer_fares(DEFAULT_FIXED_TRANSFER_FARES)
+    logger.info(
+        "Migrated fixed transfer fares to schema version %s",
+        FIXED_TRANSFER_FARES_SCHEMA_VERSION,
     )
 
 
@@ -8204,8 +8220,6 @@ async def calculate_price_estimates(
             fixed_fares,
             pickup_postcode, dropoff_postcode,
         ) if transfer_type == "simple" else None
-        if transfer_type == "simple" and fixed_fare is None and fixed_route in fixed_fares:
-            continue
         total_base_price, total_final_price, total_min_fare = calculate_transfer_amount(
             distance_km, cat, fixed_fare, multiplier
         )
@@ -8227,9 +8241,6 @@ async def calculate_price_estimates(
                 else f"{cat['price_per_km']:.2f}€/km" + (" · aller-retour" if transfer_type == "retour" else "")
             ),
         ))
-
-    if transfer_type == "simple" and not estimates and fixed_route in fixed_fares:
-        raise HTTPException(422, "Aucune gamme disponible pour ce forfait.")
 
     return estimates
 
@@ -8809,6 +8820,7 @@ async def startup_event():
     await db.vehicle_categories.create_index("id", unique=True)
     await db.landing_page_pricing.create_index("key", unique=True)
     await db.fixed_transfer_fares.create_index("key", unique=True)
+    await migrate_fixed_transfer_fares()
     await db.commission_settings.create_index("id", unique=True)
     await db.invoices.create_index("id", unique=True)
     await db.invoices.create_index("booking_id")
