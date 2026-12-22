@@ -19,6 +19,8 @@ export const bookingCoordinates = (addresses) => {
     dropoff_lat: addresses.dropoff.position[0], dropoff_lng: addresses.dropoff.position[1],
     pickup_postcode: addresses.pickup.postcode || null,
     dropoff_postcode: addresses.dropoff.postcode || null,
+    pickup_location_kind: addresses.pickup.kind || null,
+    dropoff_location_kind: addresses.dropoff.kind || null,
   };
 };
 
@@ -28,10 +30,15 @@ export const addressesFromBooking = (booking) => {
       label: booking?.[`${field}_address`],
       position: [booking?.[`${field}_lat`], booking?.[`${field}_lng`]],
       postcode: booking?.[`${field}_postcode`] || null,
+      kind: booking?.[`${field}_location_kind`] || null,
     };
-    return isAddress(result)
-      ? (result.postcode ? result : { label: result.label, position: result.position })
-      : null;
+    if (!isAddress(result)) return null;
+    return {
+      label: result.label,
+      position: result.position,
+      ...(result.postcode ? { postcode: result.postcode } : {}),
+      ...(result.kind ? { kind: result.kind } : {}),
+    };
   };
   return { pickup: address('pickup'), dropoff: address('dropoff') };
 };
@@ -53,6 +60,7 @@ const readAddresses = (data) => {
       label,
       position: coordinates ? [coordinates[1], coordinates[0]] : null,
       postcode: properties.postcode || null,
+      kind: properties.osm_value || properties.type || null,
     };
   }).filter(isAddress);
 };

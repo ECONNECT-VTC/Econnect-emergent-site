@@ -11,20 +11,21 @@ import { logApiError, parseApiError } from '../utils/apiErrors';
 import PasswordInput from '../components/PasswordInput';
 
 const RegisterPage = () => {
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [phone, setPhone] = useState('');
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { lang = 'fr' } = useParams();
+  const guestBooking = location.state?.guestBooking;
+  const [name, setName] = useState(guestBooking?.name || '');
+  const [email, setEmail] = useState(guestBooking?.email || '');
+  const [phone, setPhone] = useState(guestBooking?.phone || '');
   const [vehicleModel, setVehicleModel] = useState('');
   const [vehiclePlate, setVehiclePlate] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [role, setRole] = useState('');
+  const [role, setRole] = useState(guestBooking ? 'client' : '');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const { register } = useAuth();
-  const navigate = useNavigate();
-  const location = useLocation();
-  const { lang = 'fr' } = useParams();
   const resumeState = useMemo(
     () => getBookingCheckoutResumeState(lang, location.state),
     [lang, location.state]
@@ -117,6 +118,11 @@ const RegisterPage = () => {
           {isBookingCheckoutResume && (
             <div className="mb-6 rounded-lg border border-[#D4AF37]/30 bg-[#D4AF37]/10 px-4 py-3 text-sm text-[#F3D67A]">
               Créez votre compte pour récupérer votre profil puis reprendre automatiquement le paiement Stripe.
+            </div>
+          )}
+          {guestBooking && (
+            <div className="mb-6 rounded-lg border border-[#D4AF37]/30 bg-[#D4AF37]/10 px-4 py-3 text-sm text-[#F3D67A]">
+              Après validation de votre email, votre réservation invitée sera automatiquement rattachée à ce compte.
             </div>
           )}
 

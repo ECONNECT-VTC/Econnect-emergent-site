@@ -15,7 +15,7 @@ import {
   Users,
   WhatsappLogo,
 } from '@phosphor-icons/react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import LogoDisplay from '@/components/LogoDisplay';
 import getPublicAssetUrl from '@/lib/publicAsset';
 import AddressAutocomplete from '@/components/AddressAutocomplete';
@@ -121,6 +121,14 @@ const faqItems = [
   },
 ];
 
+const isAirportAddress = (address) => /aéroport|aeroport|airport|cdg|orly|beauvais|roissy|terminal/i.test(
+  `${address?.label || ''} ${address?.kind || ''}`
+);
+
+const isStationAddress = (address) => /gare|station|railway|train_station/i.test(
+  `${address?.label || ''} ${address?.kind || ''}`
+);
+
 const updateMetadata = (config) => {
   const previousTitle = document.title;
   const previousMetadata = [];
@@ -172,6 +180,7 @@ const updateMetadata = (config) => {
 };
 
 const AdsLandingPage = ({ variant = 'paris' }) => {
+  const navigate = useNavigate();
   const [config, setConfig] = useState(pages[variant] || pages.paris);
   const [form, setForm] = useState({
     pickup: '',
@@ -183,6 +192,9 @@ const AdsLandingPage = ({ variant = 'paris' }) => {
     phone: '',
     email: '',
     paymentMethod: 'cb',
+    flightNumber: '',
+    trainNumber: '',
+    luggageCount: '0',
   });
   const [routeSummary, setRouteSummary] = useState(null);
   const [estimates, setEstimates] = useState([]);
@@ -361,6 +373,20 @@ const AdsLandingPage = ({ variant = 'paris' }) => {
       setError('Renseignez votre nom, téléphone, email, date et heure.');
       return;
     }
+    if (
+      (isAirportAddress(bookingRoute.addresses.pickup) || isAirportAddress(bookingRoute.addresses.dropoff))
+      && !form.flightNumber.trim()
+    ) {
+      setError('Renseignez votre numéro de vol.');
+      return;
+    }
+    if (
+      (isStationAddress(bookingRoute.addresses.pickup) || isStationAddress(bookingRoute.addresses.dropoff))
+      && !form.trainNumber.trim()
+    ) {
+      setError('Renseignez votre numéro de train.');
+      return;
+    }
 
     const [year, month, day] = form.date.split('-');
     const payload = {
@@ -381,6 +407,9 @@ const AdsLandingPage = ({ variant = 'paris' }) => {
       infant_count: 0,
       baby_seat_count: 0,
       booster_seat_count: 0,
+      luggage_count: Number(form.luggageCount),
+      flight_number: form.flightNumber.trim() || null,
+      train_number: form.trainNumber.trim() || null,
       distance_km: routeSummary.distanceKm,
       duration_minutes: routeSummary.durationMinutes,
       estimated_price: selectedEstimate.final_price,
@@ -395,12 +424,9 @@ const AdsLandingPage = ({ variant = 'paris' }) => {
       const { data } = await axios.post(`${API_URL}/api/public/bookings`, payload, {
         withCredentials: true,
       });
-      if (data.checkout_url) {
-        window.location.assign(data.checkout_url);
-        return;
-      }
       setConfirmation(data.booking);
       trackBookingConversion(data.booking_id);
+      navigate(`/fr/booking/confirmation?booking_id=${encodeURIComponent(data.booking_id)}`);
     } catch (err) {
       consent.refreshAfterError(err);
       setError(quoteError(err, 'Impossible d’enregistrer la réservation. Réessayez ou contactez-nous.'));
@@ -549,6 +575,22 @@ const AdsLandingPage = ({ variant = 'paris' }) => {
                 <select name="passengers" value={form.passengers} onChange={updateField} className="ads-input">
                   {[1, 2, 3, 4, 5, 6, 7].map((count) => <option key={count} value={count}>{count}</option>)}
                 </select>
+              </label>
+              {(isAirportAddress(bookingRoute.addresses.pickup) || isAirportAddress(bookingRoute.addresses.dropoff)) && (
+                <label>
+                  <span className="mb-2 block text-sm text-[#CFCFCF]">Numéro de vol *</span>
+                  <input required name="flightNumber" value={form.flightNumber} onChange={updateField} placeholder="Ex : AF1234" className="ads-input" />
+                </label>
+              )}
+              {(isStationAddress(bookingRoute.addresses.pickup) || isStationAddress(bookingRoute.addresses.dropoff)) && (
+                <label>
+                  <span className="mb-2 block text-sm text-[#CFCFCF]">Numéro de train *</span>
+                  <input required name="trainNumber" value={form.trainNumber} onChange={updateField} placeholder="Ex : TGV 6612" className="ads-input" />
+                </label>
+              )}
+              <label>
+                <span className="mb-2 block text-sm text-[#CFCFCF]">Nombre de valises</span>
+                <input type="number" min="0" max="20" name="luggageCount" value={form.luggageCount} onChange={updateField} className="ads-input" />
               </label>
             </div>
             {bookingRoute.loading && <p role="status" className="mt-4 text-sm text-[#C7B588]">Calcul du trajet…</p>}

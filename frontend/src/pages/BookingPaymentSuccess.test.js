@@ -6,7 +6,11 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const mockClearBookingCheckoutDraft = jest.fn();
 const mockConfirmBookingPayment = jest.fn();
+const mockGetPublicBooking = jest.fn();
+const mockCreatePublicBookingCheckout = jest.fn();
+const mockSelectPublicPaymentMethod = jest.fn();
 const mockLink = jest.fn();
+let mockSearchQuery = 'booking_id=booking_1&session_id=cs_test_1';
 
 jest.mock('react-router-dom', () => {
   const React = require('react');
@@ -16,7 +20,7 @@ jest.mock('react-router-dom', () => {
       return React.createElement('a', props, props.children);
     },
     useParams: () => ({ lang: 'fr' }),
-    useSearchParams: () => [new URLSearchParams('booking_id=booking_1&session_id=cs_test_1')],
+    useSearchParams: () => [new URLSearchParams(mockSearchQuery)],
   };
 }, { virtual: true });
 
@@ -24,6 +28,9 @@ jest.mock('@/config', () => 'http://api.test', { virtual: true });
 jest.mock('@/utils/bookingCheckout', () => ({
   clearBookingCheckoutDraft: (...args) => mockClearBookingCheckoutDraft(...args),
   confirmBookingPayment: (...args) => mockConfirmBookingPayment(...args),
+  getPublicBooking: (...args) => mockGetPublicBooking(...args),
+  createPublicBookingCheckout: (...args) => mockCreatePublicBookingCheckout(...args),
+  selectPublicPaymentMethod: (...args) => mockSelectPublicPaymentMethod(...args),
 }), { virtual: true });
 
 describe('BookingPaymentSuccess', () => {
@@ -36,6 +43,10 @@ describe('BookingPaymentSuccess', () => {
     root = createRoot(container);
     mockClearBookingCheckoutDraft.mockReset();
     mockConfirmBookingPayment.mockReset();
+    mockGetPublicBooking.mockReset();
+    mockCreatePublicBookingCheckout.mockReset();
+    mockSelectPublicPaymentMethod.mockReset();
+    mockSearchQuery = 'booking_id=booking_1&session_id=cs_test_1';
     mockLink.mockReset();
     window.gtag = jest.fn();
     window.sessionStorage.clear();
@@ -84,13 +95,9 @@ describe('BookingPaymentSuccess', () => {
       value: 0,
       currency: 'EUR',
     });
-    expect(container.textContent).toContain('Réservation : #BOOKIN');
+    expect(container.textContent).toContain('Référence BOOKIN');
     expect(container.textContent).not.toContain('booking_1');
-    expect(mockLink).toHaveBeenCalledWith(expect.objectContaining({
-      'data-testid': 'booking-success-home',
-      to: { pathname: '/fr', hash: '#reserver' },
-      state: { fromBookingSuccess: true },
-    }));
+    expect(container.textContent).toContain('120.00 € TTC');
   });
 
   it('treats a paid deposit as a confirmed initial payment', async () => {
@@ -127,5 +134,34 @@ describe('BookingPaymentSuccess', () => {
     expect(container.textContent).toContain('Acompte payé : 5.10 €');
     expect(container.textContent).toContain('Solde restant : 20.40 €');
     expect(window.gtag).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers payment after guest confirmation without a Stripe session', async () => {
+    mockSearchQuery = 'booking_id=guest-1';
+    mockGetPublicBooking.mockResolvedValue({
+      id: 'guest-1',
+      client_id: null,
+      client_name: 'Mamadou Diop',
+      client_email: 'mamadou@example.com',
+      pickup_address: 'Beauvais',
+      dropoff_address: 'Paris',
+      pickup_date: '23/12/2026',
+      pickup_time: '01:30',
+      passenger_count: 2,
+      estimated_price: 150,
+      payment_status: 'pending',
+      payment_method: null,
+    });
+
+    await act(async () => root.render(<BookingPaymentSuccess />));
+    await act(async () => Promise.resolve());
+
+    expect(mockConfirmBookingPayment).not.toHaveBeenCalled();
+    expect(mockGetPublicBooking).toHaveBeenCalledWith('guest-1');
+    expect(container.textContent).toContain('Merci Mamadou !');
+    expect(container.textContent).toContain('Payer 150.00 € en ligne');
+    expect(container.textContent).toContain('Payer au chauffeur');
+    expect(container.textContent).toContain('Payer sur facture');
+    expect(container.textContent).not.toContain('Suivre ma réservation');
   });
 });

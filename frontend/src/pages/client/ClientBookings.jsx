@@ -124,8 +124,14 @@ const ClientBookings = () => {
 
   const isInitialPaymentPending = (booking) => (
     booking?.payment_status === 'pending'
-    && statusEquals(booking?.status, 'DRAFT')
-    && Boolean(booking?.stripe_checkout_session_id)
+    && (
+      statusEquals(booking?.status, 'DRAFT')
+      || (
+        statusEquals(booking?.status, 'QUOTE_ACCEPTED')
+        && ['ads_landing', 'website_guest'].includes(booking?.source)
+        && !['cash', 'invoice'].includes(normalizePaymentMethod(booking?.payment_method))
+      )
+    )
   );
 
   const isAwaitingPaymentBooking = (booking) => (
