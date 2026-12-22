@@ -50,6 +50,37 @@ export const createCheckoutSession = async (payload) => {
   return response.data;
 };
 
+export const createPublicBooking = async (payload) => {
+  const response = await axios.post(`${API_URL}/api/public/bookings`, payload, {
+    withCredentials: true,
+  });
+  return response.data;
+};
+
+export const getPublicBooking = async (bookingId) => {
+  const response = await axios.get(`${API_URL}/api/public/bookings/${bookingId}`);
+  return response.data;
+};
+
+export const createPublicBookingCheckout = async (bookingId) => {
+  const response = await axios.post(
+    `${API_URL}/api/public/bookings/${bookingId}/checkout`,
+    {
+      success_path: '/fr/booking/confirmation',
+      cancel_path: '/fr/booking/confirmation',
+    }
+  );
+  return response.data;
+};
+
+export const selectPublicPaymentMethod = async (bookingId, paymentMethod) => {
+  const response = await axios.post(
+    `${API_URL}/api/public/bookings/${bookingId}/payment-method`,
+    { payment_method: paymentMethod }
+  );
+  return response.data;
+};
+
 export const resumeBookingCheckout = async (bookingId, lang = 'fr') => {
   const response = await axios.post(
     `${API_URL}/api/bookings/${bookingId}/checkout/resume`,

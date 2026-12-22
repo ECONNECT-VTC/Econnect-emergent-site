@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
-import { MapPin, Calendar, Clock, ArrowLeft, ArrowRight, CarSimple, Timer, Users, Briefcase, Lock } from '@phosphor-icons/react';
+import { MapPin, Calendar, Clock, ArrowLeft, ArrowRight, CarSimple, Timer, Users, Briefcase } from '@phosphor-icons/react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -27,11 +27,10 @@ import useBookingRoute from '@/hooks/useBookingRoute';
 import useBookingTerms from '@/hooks/useBookingTerms';
 import BookingTermsAcceptance from './BookingTermsAcceptance';
 import { parseApiError } from '@/utils/apiErrors';
-import { addressesFromBooking, bookingCoordinates, isAddress } from '@/utils/bookingMap';
+import { bookingCoordinates } from '@/utils/bookingMap';
 import { PremiumWifiIcon } from './VehicleFeatureBadges';
 import PassengerDetails, { normalizePassengerCount, passengerDetailsError } from './PassengerDetails';
 import { useLanguage } from '@/contexts/LanguageContext';
-import { useAuth } from '@/contexts/AuthContext';
 import {
   VEHICLE_CATEGORY_CONFIG,
   findDispositionEstimateForCategory,
@@ -40,10 +39,9 @@ import {
 } from '@/utils/vehicleCategories';
 import API_URL from '@/config';
 import {
-  createCheckoutSession,
+  createPublicBooking,
   clearBookingCheckoutDraft,
   readBookingCheckoutDraft,
-  saveBookingCheckoutDraft,
 } from '@/utils/bookingCheckout';
 import {
   trackDateSelected,
@@ -67,13 +65,21 @@ const VEHICLE_CATEGORIES = VEHICLE_CATEGORY_CONFIG.map((category) => ({
 
 const BOOKING_PANEL_MIN_HEIGHT_CLASSES = 'min-h-[43.75rem] sm:min-h-[50rem] lg:min-h-[42.5rem]';
 const VEHICLE_CARD_IMAGE_BG_CLASS = 'bg-[#141414]';
-const DEPOSIT_PAYMENT_METHODS = new Set(['virement', 'cash']);
+const isAirportAddress = (address) => {
+  const normalized = `${address?.label || ''} ${address?.kind || ''}`.toLowerCase();
+  return ['aéroport', 'aeroport', 'airport', 'cdg', 'orly', 'beauvais', 'roissy', 'terminal']
+    .some((term) => normalized.includes(term));
+};
+
+const isStationAddress = (address) => {
+  const normalized = `${address?.label || ''} ${address?.kind || ''}`.toLowerCase();
+  return ['gare', 'station', 'railway', 'train_station'].some((term) => normalized.includes(term));
+};
 
 const BookingSection = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { lang = 'fr' } = useParams();
-  const { user } = useAuth();
   const consent = useBookingTerms();
   const resetConsent = consent.setAccepted;
   const validateConsent = consent.validate;
@@ -90,6 +96,12 @@ const BookingSection = () => {
   const [childCount, setChildCount] = useState('0');
   const [infantCount, setInfantCount] = useState('0');
   const [boosterCount, setBoosterCount] = useState('0');
+  const [luggageCount, setLuggageCount] = useState('0');
+  const [flightNumber, setFlightNumber] = useState('');
+  const [trainNumber, setTrainNumber] = useState('');
+  const [clientName, setClientName] = useState('');
+  const [clientEmail, setClientEmail] = useState('');
+  const [clientPhone, setClientPhone] = useState('');
   const [dispositionHours, setDispositionHours] = useState('');
   const [dispositionPrices, setDispositionPrices] = useState([]);
   const [loadingDispositionPrices, setLoadingDispositionPrices] = useState(false);
@@ -107,14 +119,10 @@ const BookingSection = () => {
   const bookingRoute = useBookingRoute({ pickup, dropoff, setPickup, setDropoff, onRouteChange });
   const resetRoute = bookingRoute.reset;
   const [submittingCheckout, setSubmittingCheckout] = useState(false);
-  const [paymentMethod, setPaymentMethod] = useState('cb');
   const [bookingError, setBookingError] = useState('');
   const [bookingNotice, setBookingNotice] = useState('');
   const [fromStripeCancel, setFromStripeCancel] = useState(false);
-  const autoCheckoutStartedRef = useRef(false);
   const handledStripeReturnStateRef = useRef(false);
-  // Ref to access the latest submitCheckout without it being a dependency
-  const submitCheckoutRef = useRef(null);
   // Ref to the form panel for smooth scroll on step changes (Bug 3b)
   const formPanelRef = useRef(null);
   const previousStepRef = useRef(1);
@@ -256,6 +264,8 @@ const BookingSection = () => {
 
   const canProceedToStep2 = date && time && pickup && dropoff && transferType &&
     bookingRoute.geocoded && !bookingRoute.loading &&
+    (!isAirportAddress(bookingRoute.addresses.pickup) && !isAirportAddress(bookingRoute.addresses.dropoff) || flightNumber.trim()) &&
+    (!isStationAddress(bookingRoute.addresses.pickup) && !isStationAddress(bookingRoute.addresses.dropoff) || trainNumber.trim()) &&
     (transferType === 'disposition' ? dispositionHours : parseFloat(distanceKm) > 0);
 
   // Smooth scroll to the top of the booking form panel on step changes (Bug 3b)
@@ -277,12 +287,17 @@ const BookingSection = () => {
     setChildCount('0');
     setInfantCount('0');
     setBoosterCount('0');
+    setLuggageCount('0');
+    setFlightNumber('');
+    setTrainNumber('');
+    setClientName('');
+    setClientEmail('');
+    setClientPhone('');
     setDispositionHours('');
     setDistanceKm('');
     setDurationMinutes('');
     resetRoute();
     resetConsent(false);
-    setPaymentMethod('cb');
     setDispositionPrices([]);
     setPriceEstimates([]);
     setPriceError('');
@@ -291,7 +306,6 @@ const BookingSection = () => {
     setBookingError('');
     setBookingNotice('');
     setFromStripeCancel(false);
-    autoCheckoutStartedRef.current = false;
     clearBookingCheckoutDraft();
     scrollToFormPanel();
   }, [scrollToFormPanel, resetRoute, resetConsent]);
@@ -305,7 +319,7 @@ const BookingSection = () => {
   const handlePreviousStep = () => {
     setBookingError('');
     if (step === 2) setStep(1);
-    else if (step === 3 || step === 'auth') setStep(2);
+    else if (step === 3) setStep(2);
   };
 
   const handleStep2Submit = (e) => {
@@ -317,11 +331,7 @@ const BookingSection = () => {
     const passengerError = passengerDetailsError(passengerCount, childCount, infantCount, babySeatCount, boosterCount);
     if (passengerError) { setBookingError(passengerError); return; }
     setBookingError('');
-    if (!user) {
-      setStep('auth');
-    } else {
-      setStep(3);
-    }
+    setStep(3);
   };
 
   const getStartingPriceLabel = useCallback((startingPrice) => {
@@ -387,10 +397,10 @@ const BookingSection = () => {
     if (estimatingPrice) return 'Calcul...';
     const distanceEstimate = findDispositionEstimateForCategory(priceEstimates, categoryId);
     if (distanceEstimate && Number.isFinite(Number(distanceEstimate.final_price)) && Number(distanceEstimate.final_price) > 0) {
-      return `${Number(distanceEstimate.final_price).toFixed(2)}€`;
+      return `${Number(distanceEstimate.final_price).toFixed(2)}€ TTC`;
     }
     // Fall back to minimum fare label
-    return `dès ${getCategoryStartingPriceLabel(categoryId, fallbackStartingPrice)}`;
+    return `dès ${getCategoryStartingPriceLabel(categoryId, fallbackStartingPrice)} TTC`;
   }, [transferType, dispositionHours, estimatingPrice, priceEstimates, getFormattedDispositionPrice, getCategoryStartingPriceLabel]);
 
   const getEstimatedPrice = useCallback(() => {
@@ -417,7 +427,7 @@ const BookingSection = () => {
     return transferType === 'retour' ? rawPrice * 2 : rawPrice;
   }, [dispositionPrices, priceEstimates, selectedCategory, transferType, distanceKm, estimatingPrice, getCategoryStartingPrice]);
 
-  const buildCheckoutPayload = useCallback(() => {
+  const buildBookingPayload = useCallback(() => {
     if (!bookingRoute.geocoded || bookingRoute.loading) return null;
     const estimatedPrice = getEstimatedPrice();
     if (!estimatedPrice) return null;
@@ -439,101 +449,18 @@ const BookingSection = () => {
       child_count: Number(childCount),
       infant_count: Number(infantCount),
       booster_seat_count: Number(boosterCount),
-      payment_method: paymentMethod,
+      luggage_count: Number(luggageCount),
+      flight_number: flightNumber.trim() || null,
+      train_number: trainNumber.trim() || null,
+      client_name: clientName.trim(),
+      client_email: clientEmail.trim(),
+      client_phone: clientPhone.trim(),
       notes: null,
       disposition_hours: transferType === 'disposition' && dispositionHours ? parseFloat(dispositionHours) : null,
       success_path: `/${lang}/booking/confirmation`,
-      cancel_path: `/${lang}/booking/cancel`,
+      cancel_path: `/${lang}/booking/confirmation`,
     };
-  }, [date, time, pickup, dropoff, transferType, selectedCategory, distanceKm, durationMinutes, dispositionHours, getEstimatedPrice, lang, paymentMethod, passengerCount, babySeatCount, childCount, infantCount, boosterCount, bookingRoute.addresses, bookingRoute.geocoded, bookingRoute.loading, consent.payload]);
-
-  const submitCheckout = useCallback(async (payload, draftState = null) => {
-    const consentError = validateConsent(payload);
-    if (consentError) {
-      setBookingError(consentError);
-      setStep(3);
-      return;
-    }
-    setBookingError('');
-    setBookingNotice('Vous allez être redirigé vers la plateforme de paiement sécurisée Stripe...');
-    setSubmittingCheckout(true);
-
-    const draft = draftState || {
-      date: date ? date.toISOString() : null,
-      pickup,
-      dropoff,
-      time,
-      transferType,
-      selectedCategory,
-      passengerCount,
-      babySeatCount,
-      childCount, infantCount, boosterCount,
-      paymentMethod,
-      dispositionHours,
-      distanceKm,
-      durationMinutes,
-      mapAddresses: bookingRoute.addresses,
-      step: 3,
-      autoPayAfterAuth: false,
-      checkoutPayload: payload,
-    };
-    saveBookingCheckoutDraft(draft);
-
-    try {
-      const checkout = await createCheckoutSession(payload);
-      if (!checkout?.checkout_url) {
-        throw new Error('URL de paiement Stripe manquante');
-      }
-      clearBookingCheckoutDraft();
-      window.location.href = checkout.checkout_url;
-    } catch (error) {
-      refreshConsentAfterError(error);
-      setBookingError(parseApiError(error, 'Impossible de lancer le paiement Stripe.'));
-      setBookingNotice('');
-      setSubmittingCheckout(false);
-    }
-  }, [date, pickup, dropoff, time, transferType, selectedCategory, paymentMethod, dispositionHours, distanceKm, durationMinutes, bookingRoute.addresses, passengerCount, babySeatCount, childCount, infantCount, boosterCount, validateConsent, refreshConsentAfterError]);
-
-  const handleAuthChoice = (authPath) => {
-    const consentError = consent.validate(consent.payload);
-    if (consentError) {
-      setBookingError(consentError);
-      return;
-    }
-    const payload = buildCheckoutPayload();
-    if (!payload) {
-      setBookingError('Impossible de déterminer le montant estimé pour le paiement.');
-      return;
-    }
-    saveBookingCheckoutDraft({
-        date: date ? date.toISOString() : null,
-        pickup,
-        dropoff,
-        time,
-        transferType,
-        selectedCategory,
-        passengerCount,
-        babySeatCount,
-        childCount, infantCount, boosterCount,
-        paymentMethod,
-        dispositionHours,
-        distanceKm,
-        durationMinutes,
-        mapAddresses: bookingRoute.addresses,
-        step: 3,
-        autoPayAfterAuth: true,
-        checkoutPayload: payload,
-    });
-    navigate(`/${lang}/${authPath}`, {
-      state: { from: { pathname: `/${lang}`, hash: '#reserver' } },
-    });
-  };
-
-  // Keep submitCheckoutRef current so the auto-checkout effect can use the latest version
-  // without needing to list it as a dependency (Bug 1 fix)
-  useEffect(() => {
-    submitCheckoutRef.current = submitCheckout;
-  });
+  }, [date, time, pickup, dropoff, transferType, selectedCategory, distanceKm, durationMinutes, dispositionHours, getEstimatedPrice, lang, passengerCount, babySeatCount, childCount, infantCount, boosterCount, luggageCount, flightNumber, trainNumber, clientName, clientEmail, clientPhone, bookingRoute.addresses, bookingRoute.geocoded, bookingRoute.loading, consent.payload]);
 
   // Effect 1: Restore draft state ONCE on mount — no reactive deps to avoid infinite loop (Bug 1 fix)
   useEffect(() => {
@@ -550,7 +477,6 @@ const BookingSection = () => {
     setChildCount(normalizePassengerCount(draft.childCount));
     setInfantCount(normalizePassengerCount(draft.infantCount));
     setBoosterCount(normalizePassengerCount(draft.boosterCount));
-    if (draft.paymentMethod) setPaymentMethod(draft.paymentMethod);
     if (draft.dispositionHours) setDispositionHours(String(draft.dispositionHours));
     if (draft.distanceKm) setDistanceKm(String(draft.distanceKm));
     if (draft.durationMinutes) setDurationMinutes(String(draft.durationMinutes));
@@ -579,23 +505,6 @@ const BookingSection = () => {
     }
   }, [location, navigate, resetBookingForm]);
 
-  // Effect 2: Auto-checkout when user logs in after saving a draft (Bug 1 fix)
-  // Depends only on `user`; uses submitCheckoutRef to avoid stale-closure issues.
-  useEffect(() => {
-    if (!user || consent.loading) return;
-    const draft = readBookingCheckoutDraft();
-    if (!draft?.autoPayAfterAuth || !draft?.checkoutPayload || autoCheckoutStartedRef.current) return;
-    autoCheckoutStartedRef.current = true;
-    const payload = draft.checkoutPayload;
-    const savedAddresses = addressesFromBooking(payload);
-    if (!isAddress(savedAddresses.pickup) || !isAddress(savedAddresses.dropoff)) {
-      setStep(1);
-      setBookingError('Veuillez sélectionner les adresses géolocalisées avant de payer.');
-      return;
-    }
-    submitCheckoutRef.current(payload, { ...draft, autoPayAfterAuth: false });
-  }, [user, consent.loading]);
-
   useEffect(() => {
     if (previousStepRef.current !== step) {
       previousStepRef.current = step;
@@ -616,38 +525,29 @@ const BookingSection = () => {
       setBookingError(consentError);
       return;
     }
-    const payload = buildCheckoutPayload();
+    const payload = buildBookingPayload();
     if (!payload) {
       setBookingError('Impossible de déterminer le montant estimé pour le paiement.');
       return;
     }
 
-    if (!user) {
-      // Safety fallback: show auth choice if user somehow reached step 3 unauthenticated
-      saveBookingCheckoutDraft({
-        date: date ? date.toISOString() : null,
-        pickup,
-        dropoff,
-        time,
-        transferType,
-        selectedCategory,
-        passengerCount,
-        babySeatCount,
-        childCount, infantCount, boosterCount,
-        paymentMethod,
-        dispositionHours,
-        distanceKm,
-        durationMinutes,
-        mapAddresses: bookingRoute.addresses,
-        step: 3,
-        autoPayAfterAuth: true,
-        checkoutPayload: payload,
-      });
-      setStep('auth');
+    if (!clientName.trim() || !clientEmail.trim() || !clientPhone.trim()) {
+      setBookingError('Renseignez votre nom, votre email et votre téléphone.');
       return;
     }
 
-    await submitCheckout(payload);
+    setSubmittingCheckout(true);
+    setBookingNotice('');
+    try {
+      const result = await createPublicBooking(payload);
+      clearBookingCheckoutDraft();
+      navigate(`/${lang}/booking/confirmation?booking_id=${encodeURIComponent(result.booking_id)}`);
+    } catch (error) {
+      refreshConsentAfterError(error);
+      setBookingError(parseApiError(error, 'Impossible de confirmer la réservation.'));
+    } finally {
+      setSubmittingCheckout(false);
+    }
   };
 
   const estimatedPrice = getEstimatedPrice();
@@ -663,14 +563,7 @@ const BookingSection = () => {
     });
   }, [displayedVehicleCategories, dropoff, estimatedPrice, pickup, selectedCategory, transferType]);
 
-  const immediateChargeAmount = estimatedPrice == null
-    ? null
-    : (DEPOSIT_PAYMENT_METHODS.has(paymentMethod) ? estimatedPrice * 0.2 : estimatedPrice);
-  const remainingBalance = estimatedPrice == null || immediateChargeAmount == null
-    ? null
-    : Math.max(estimatedPrice - immediateChargeAmount, 0);
-
-  const stepIndicatorText = step === 'auth' ? 'Authentification' : `Étape ${step}/3`;
+  const stepIndicatorText = `Étape ${step}/3`;
 
   return (
     <section id="reserver" className="pt-20 pb-10 md:pt-24 md:pb-14 bg-[#141414]" data-testid="booking-section">
@@ -719,13 +612,13 @@ const BookingSection = () => {
                 ))}
               </div>
               <span className="text-sm tracking-[0.18em] uppercase text-[#C7B588]">
-                {step === 1 ? t('typeTransfert') || 'Votre trajet' : step === 2 ? 'Choisir votre véhicule' : step === 'auth' ? 'Identifiez-vous' : 'Valider votre demande'}
+                {step === 1 ? t('typeTransfert') || 'Votre trajet' : step === 2 ? 'Choisir votre véhicule' : 'Valider votre réservation'}
               </span>
             </div>
 
             <div className="mb-4 flex items-center justify-between">
               <div className="flex items-center gap-2">
-                {(step === 2 || step === 3 || step === 'auth') && (
+                {(step === 2 || step === 3) && (
                   <button
                     type="button"
                     onClick={handlePreviousStep}
@@ -741,7 +634,7 @@ const BookingSection = () => {
                   {stepIndicatorText}
                 </span>
               </div>
-              {(step === 2 || step === 3 || step === 'auth') && (
+              {(step === 2 || step === 3) && (
                 <button
                   type="button"
                   onClick={resetBookingForm}
@@ -897,6 +790,54 @@ const BookingSection = () => {
                       </Select>
                     </div>
 
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      {(isAirportAddress(bookingRoute.addresses.pickup) || isAirportAddress(bookingRoute.addresses.dropoff)) && (
+                        <div className="space-y-2">
+                          <Label htmlFor="flight-number" className="text-[#A1A1AA] text-sm">
+                            Numéro de vol <span className="text-red-400">*</span>
+                          </Label>
+                          <Input
+                            id="flight-number"
+                            value={flightNumber}
+                            onChange={(event) => setFlightNumber(event.target.value)}
+                            placeholder="Ex : AF1234"
+                            required
+                            className="bg-[#1E1E1E] border-white/10 focus:border-[#D4AF37]/50"
+                            data-testid="flight-number-input"
+                          />
+                        </div>
+                      )}
+                      {(isStationAddress(bookingRoute.addresses.pickup) || isStationAddress(bookingRoute.addresses.dropoff)) && (
+                        <div className="space-y-2">
+                          <Label htmlFor="train-number" className="text-[#A1A1AA] text-sm">
+                            Numéro de train <span className="text-red-400">*</span>
+                          </Label>
+                          <Input
+                            id="train-number"
+                            value={trainNumber}
+                            onChange={(event) => setTrainNumber(event.target.value)}
+                            placeholder="Ex : TGV 6612"
+                            required
+                            className="bg-[#1E1E1E] border-white/10 focus:border-[#D4AF37]/50"
+                            data-testid="train-number-input"
+                          />
+                        </div>
+                      )}
+                      <div className="space-y-2">
+                        <Label htmlFor="luggage-count" className="text-[#A1A1AA] text-sm">Nombre de valises</Label>
+                        <Input
+                          id="luggage-count"
+                          type="number"
+                          min="0"
+                          max={displayedVehicleCategories.find((category) => category.id === selectedCategory)?.luggage || 20}
+                          value={luggageCount}
+                          onChange={(event) => setLuggageCount(event.target.value)}
+                          className="bg-[#1E1E1E] border-white/10 focus:border-[#D4AF37]/50"
+                          data-testid="luggage-count-input"
+                        />
+                      </div>
+                    </div>
+
                     {/* Disposition hours */}
                     {transferType === 'disposition' && (
                       <div className="space-y-2">
@@ -1003,6 +944,7 @@ const BookingSection = () => {
                                 setPassengerCount(String(cat.passengers));
                                 setBabySeatCount(String(Math.min(Number(babySeatCount), cat.passengers)));
                               }
+                              setLuggageCount(String(Math.min(Number(luggageCount), cat.luggage)));
                             }}
                             className={`overflow-hidden rounded-2xl border text-left transition-all ${
                               selectedCategory === cat.id
@@ -1110,10 +1052,13 @@ const BookingSection = () => {
                       className="flex-1 bg-[#D4AF37] hover:bg-[#F0C74A] text-[#0A0A0A] font-semibold py-6 text-lg transition-all duration-300 hover:scale-[1.02] disabled:opacity-50 disabled:cursor-not-allowed"
                       data-testid="continue-booking-step-3"
                     >
-                      Continuer
+                      Réserver · {displayedVehicleCategories.find((category) => category.id === selectedCategory)?.name || 'Véhicule'} · {estimatedPrice != null ? `${estimatedPrice.toFixed(2)}€ TTC` : 'Prix en cours'}
                       <ArrowRight size={20} className="ml-2" />
                     </Button>
                   </div>
+                  <p className="mt-3 text-center text-xs text-[#A1A1AA]">
+                    Paiement en ligne, au chauffeur ou sur facture (entreprises). Prix fixe, sans supplément de nuit.
+                  </p>
                 </motion.form>
               )}
 
@@ -1167,43 +1112,49 @@ const BookingSection = () => {
                     )}
                   </div>
 
-                  <div className="space-y-4 rounded-xl border border-white/10 bg-[#111111] p-5">
-                    <div className="space-y-2">
-                      <Label className="text-[#A1A1AA] text-sm">Moyen de paiement</Label>
-                      <Select value={paymentMethod} onValueChange={setPaymentMethod}>
-                        <SelectTrigger className="bg-[#1E1E1E] border-white/10 hover:border-[#D4AF37]/50" data-testid="payment-method-select">
-                          <SelectValue placeholder="Choisir un moyen de paiement" />
-                        </SelectTrigger>
-                        <SelectContent className="bg-[#1E1E1E] border-white/10">
-                          <SelectItem value="cb">Paiement immédiat par carte (Stripe)</SelectItem>
-                          <SelectItem value="virement">Virement bancaire</SelectItem>
-                          <SelectItem value="cash">Espèces</SelectItem>
-                        </SelectContent>
-                      </Select>
+                  <div className="grid gap-4 rounded-xl border border-white/10 bg-[#111111] p-5 sm:grid-cols-2">
+                    <div className="space-y-2 sm:col-span-2">
+                      <h3 className="font-semibold text-white">Vos coordonnées</h3>
+                      <p className="text-xs text-[#A1A1AA]">Aucun compte n’est nécessaire pour confirmer votre course.</p>
                     </div>
-
-                    {DEPOSIT_PAYMENT_METHODS.has(paymentMethod) && (
-                      <div className="rounded-lg border border-[#D4AF37]/30 bg-[#D4AF37]/10 px-4 py-3 text-sm text-[#F3D67A]" data-testid="deposit-payment-notice">
-                        20% du montant de la course sera payé maintenant pour confirmer la réservation, le solde sera réglé par virement/espèces.
-                      </div>
-                    )}
-
-                    {estimatedPrice != null && immediateChargeAmount != null && (
-                      <div className="grid gap-3 text-sm text-[#C7B588] sm:grid-cols-3">
-                        <div className="rounded-lg border border-white/10 bg-[#1E1E1E] px-4 py-3">
-                          <p className="text-[#A1A1AA]">Montant total</p>
-                          <p className="text-lg font-semibold text-white">{estimatedPrice.toFixed(2)}€</p>
-                        </div>
-                        <div className="rounded-lg border border-white/10 bg-[#1E1E1E] px-4 py-3">
-                          <p className="text-[#A1A1AA]">{DEPOSIT_PAYMENT_METHODS.has(paymentMethod) ? 'Acompte à payer' : 'Montant à payer maintenant'}</p>
-                          <p className="text-lg font-semibold text-[#D4AF37]">{immediateChargeAmount.toFixed(2)}€</p>
-                        </div>
-                        <div className="rounded-lg border border-white/10 bg-[#1E1E1E] px-4 py-3">
-                          <p className="text-[#A1A1AA]">Solde restant</p>
-                          <p className="text-lg font-semibold text-white">{(remainingBalance ?? 0).toFixed(2)}€</p>
-                        </div>
-                      </div>
-                    )}
+                    <div className="space-y-2 sm:col-span-2">
+                      <Label htmlFor="guest-name" className="text-[#A1A1AA] text-sm">Nom complet *</Label>
+                      <Input
+                        id="guest-name"
+                        value={clientName}
+                        onChange={(event) => setClientName(event.target.value)}
+                        autoComplete="name"
+                        required
+                        className="bg-[#1E1E1E] border-white/10"
+                        data-testid="guest-name-input"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="guest-email" className="text-[#A1A1AA] text-sm">Email *</Label>
+                      <Input
+                        id="guest-email"
+                        type="email"
+                        value={clientEmail}
+                        onChange={(event) => setClientEmail(event.target.value)}
+                        autoComplete="email"
+                        required
+                        className="bg-[#1E1E1E] border-white/10"
+                        data-testid="guest-email-input"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="guest-phone" className="text-[#A1A1AA] text-sm">Téléphone *</Label>
+                      <Input
+                        id="guest-phone"
+                        type="tel"
+                        value={clientPhone}
+                        onChange={(event) => setClientPhone(event.target.value)}
+                        autoComplete="tel"
+                        required
+                        className="bg-[#1E1E1E] border-white/10"
+                        data-testid="guest-phone-input"
+                      />
+                    </div>
                   </div>
 
                   <BookingTermsAcceptance consent={consent} lang={lang} />
@@ -1223,88 +1174,17 @@ const BookingSection = () => {
                       data-testid="submit-booking"
                     >
                       {submittingCheckout
-                        ? 'Redirection vers Stripe...'
-                        : DEPOSIT_PAYMENT_METHODS.has(paymentMethod)
-                          ? 'Payer l’acompte et confirmer'
-                          : t('reserverMaintenant')}
+                        ? 'Confirmation...'
+                        : `Confirmer ma réservation · ${estimatedPrice != null ? `${estimatedPrice.toFixed(2)}€ TTC` : ''}`}
                       <ArrowRight size={20} className="ml-2" />
                     </Button>
                   </div>
+                  <p className="text-center text-xs text-[#A1A1AA]">
+                    Paiement en ligne, au chauffeur ou sur facture (entreprises). Prix fixe, sans supplément de nuit.
+                  </p>
                 </motion.form>
               )}
 
-              {step === 'auth' && (
-                <motion.div
-                  key="step-auth"
-                  initial={{ opacity: 0, x: 20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, x: 20 }}
-                  transition={{ duration: 0.3 }}
-                  className="flex-1 flex flex-col space-y-6"
-                  data-testid="auth-choice-step"
-                >
-                  {/* Icon + heading */}
-                  <div className="flex flex-col items-center text-center space-y-3">
-                    <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-[#D4AF37]/10 border border-[#D4AF37]/30">
-                      <Lock size={28} className="text-[#D4AF37]" />
-                    </div>
-                    <h3 className="text-xl font-semibold text-white">Identifiez-vous pour continuer</h3>
-                    <p className="text-[#A1A1AA] text-sm max-w-xs">
-                      Pour sécuriser votre paiement, connectez-vous ou créez un compte gratuitement. Votre réservation sera automatiquement reprise après l'authentification.
-                    </p>
-                  </div>
-
-                  {/* Booking recap */}
-                  <div className="rounded-xl border border-[#D4AF37]/20 bg-[#1E1E1E] p-4 text-sm text-[#C7B588] space-y-1">
-                    <p className="flex items-center gap-2"><MapPin size={14} className="text-[#D4AF37]" /> {pickup} → {dropoff}</p>
-                    {date && (
-                      <p className="flex items-center gap-2">
-                        <Calendar size={14} className="text-[#D4AF37]" />
-                        {format(date, 'dd/MM/yyyy', { locale: fr })} à {time}
-                      </p>
-                    )}
-                    <p className="flex items-center gap-2"><CarSimple size={14} className="text-[#D4AF37]" /> {displayedVehicleCategories.find((c) => c.id === selectedCategory)?.name}</p>
-                  </div>
-
-                  <BookingTermsAcceptance consent={consent} lang={lang} />
-                  {bookingError && <p role="alert" className="text-sm text-red-300">{bookingError}</p>}
-                  {/* Auth actions */}
-                  <div className="flex flex-col gap-3">
-                    <Button
-                      type="button"
-                      className="w-full bg-[#D4AF37] hover:bg-[#F0C74A] text-[#0A0A0A] font-semibold py-5 text-base"
-                      onClick={() => handleAuthChoice('login')}
-                      disabled={!consent.ready}
-                      data-testid="auth-login-btn"
-                    >
-                      Se connecter
-                      <ArrowRight size={18} className="ml-2" />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="w-full border-[#D4AF37]/50 text-[#D4AF37] hover:bg-[#D4AF37]/10 py-5 text-base"
-                      onClick={() => handleAuthChoice('register')}
-                      disabled={!consent.ready}
-                      data-testid="auth-register-btn"
-                    >
-                      Créer un compte
-                      <ArrowRight size={18} className="ml-2" />
-                    </Button>
-                  </div>
-
-                  <div className="mt-auto">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="border-white/10 text-[#A1A1AA] hover:bg-white/5"
-                      onClick={() => setStep(2)}
-                    >
-                      Retour
-                    </Button>
-                  </div>
-                </motion.div>
-              )}
             </AnimatePresence>
             </div>
           </motion.div>

@@ -8,6 +8,7 @@ jest.mock('react-router-dom', () => {
   const React = require('react');
   return {
     Link: (props) => React.createElement('a', props, props.children),
+    useNavigate: () => jest.fn(),
     useParams: () => ({ lang: 'fr' }),
     useLocation: () => ({
       state: {
@@ -19,6 +20,9 @@ jest.mock('react-router-dom', () => {
 }, { virtual: true });
 
 jest.mock('axios', () => ({ post: jest.fn() }), { virtual: true });
+jest.mock('@/contexts/AuthContext', () => ({
+  useAuth: () => ({ checkAuth: jest.fn() }),
+}), { virtual: true });
 
 jest.mock('framer-motion', () => {
   const React = require('react');

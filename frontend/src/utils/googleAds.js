@@ -164,3 +164,13 @@ export const trackBookingConversion = (bookingId) => {
     return false;
   }
 };
+
+export const trackBookingConfirmed = (bookingId) => trackGa4Event('booking_confirmed', {
+  event_category: 'booking',
+  booking_reference: String(bookingId || '').slice(0, 6).toUpperCase(),
+}, String(bookingId || '').slice(0, 24));
+
+export const trackPaymentStarted = (bookingId) => trackGa4Event('payment_started', {
+  event_category: 'booking',
+  payment_method: 'online',
+}, String(bookingId || '').slice(0, 24));

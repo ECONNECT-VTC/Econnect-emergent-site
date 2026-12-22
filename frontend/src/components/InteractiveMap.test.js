@@ -91,13 +91,14 @@ describe('InteractiveMap', () => {
     expect(container.textContent).not.toContain('build-key');
   });
 
-  it.each([undefined, '', '   '])('does not request watermarked tiles when the key is %p', async (key) => {
+  it.each([undefined, '', '   '])('uses keyless OpenStreetMap tiles when the CARTO key is %p', async (key) => {
     if (key !== undefined) process.env.REACT_APP_CARTO_API_KEY = key;
 
     await act(async () => root.render(<InteractiveMap />));
 
-    expect(TileLayer).not.toHaveBeenCalled();
-    expect(container.querySelector('[role="alert"]').textContent).toContain('Fond de carte non configuré');
+    expect(TileLayer.mock.calls[0][0].url).toBe('https://tile.openstreetmap.org/{z}/{x}/{y}.png');
+    expect(TileLayer.mock.calls[0][0].attribution).toContain('openstreetmap.org');
+    expect(container.textContent).not.toContain('Fond de carte non configuré');
   });
 
   it('renders both endpoints, fits the gold route and forwards map and field selections', async () => {

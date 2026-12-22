@@ -306,6 +306,7 @@ class TestStripeCheckoutFlow(unittest.IsolatedAsyncioTestCase):
         checkout_session = {
             "id": "cs_test_paid",
             "status": "complete",
+            "payment_status": "paid",
             "payment_intent": "pi_test_1",
             "amount_total": 10000,
             "currency": "eur",

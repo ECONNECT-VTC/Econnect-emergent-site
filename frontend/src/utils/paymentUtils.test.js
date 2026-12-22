@@ -12,6 +12,7 @@ describe('paymentUtils', () => {
     expect(normalizePaymentMethod('espèces')).toBe('cash');
     expect(normalizePaymentMethod('Virement bancaire')).toBe('virement');
     expect(normalizePaymentMethod('transfer')).toBe('virement');
+    expect(normalizePaymentMethod('Sur facture')).toBe('invoice');
   });
 
   it('formats robust payment labels for legacy values', () => {

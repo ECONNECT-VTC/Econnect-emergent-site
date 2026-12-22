@@ -31,6 +31,7 @@ from fastapi import APIRouter, FastAPI, File, HTTPException, Request, Response, 
 from fastapi.staticfiles import StaticFiles
 from motor.motor_asyncio import AsyncIOMotorClient
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
+from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError, PyMongoError
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.utils import ImageReader, simpleSplit
@@ -292,6 +293,9 @@ class BookingBase(BookingCoordinates, PassengerDetails):
     estimated_price: Optional[float] = None
     notes: Optional[str] = None
     disposition_hours: Optional[float] = None
+    flight_number: Optional[str] = Field(default=None, max_length=30)
+    train_number: Optional[str] = Field(default=None, max_length=30)
+    luggage_count: int = Field(default=0, ge=0, le=50)
 
 class BookingCreate(BookingBase):
     terms_accepted: bool = Field(default=False, strict=True)
@@ -340,6 +344,7 @@ class BookingResponse(BaseModel):
     client_name: str
     client_email: str
     client_phone: Optional[str] = None
+    source: Optional[str] = None
     pickup_address: str
     dropoff_address: str
     pickup_lat: Optional[float] = None
@@ -348,6 +353,8 @@ class BookingResponse(BaseModel):
     dropoff_lng: Optional[float] = None
     pickup_postcode: Optional[str] = None
     dropoff_postcode: Optional[str] = None
+    pickup_location_kind: Optional[str] = None
+    dropoff_location_kind: Optional[str] = None
     pickup_date: str
     pickup_time: str
     transfer_type: str
@@ -363,6 +370,9 @@ class BookingResponse(BaseModel):
     has_issued_invoice: bool = False
     notes: Optional[str] = None
     disposition_hours: Optional[float] = None
+    flight_number: Optional[str] = None
+    train_number: Optional[str] = None
+    luggage_count: int = 0
     passenger_count: int = 1
     baby_seat_count: int = 0
     adult_count: Optional[int] = None
@@ -412,8 +422,8 @@ class PublicBookingCreate(BookingCreate):
     client_name: str = Field(min_length=2, max_length=100)
     client_email: EmailStr
     client_phone: str = Field(min_length=6, max_length=30)
-    payment_method: str = Field(min_length=2, max_length=30)
-    landing_page: str = Field(min_length=1, max_length=30)
+    payment_method: Optional[str] = Field(default=None, max_length=30)
+    landing_page: Optional[str] = Field(default=None, max_length=30)
     success_path: Optional[str] = "/fr/booking/confirmation"
     cancel_path: Optional[str] = "/fr/booking/cancel"
 
@@ -432,6 +442,15 @@ class PublicBookingResponse(BaseModel):
 class BookingCheckoutResumeRequest(BaseModel):
     success_path: Optional[str] = "/fr/booking/confirmation"
     cancel_path: Optional[str] = "/fr/booking/cancel"
+
+
+class PublicPaymentMethodRequest(BaseModel):
+    payment_method: str = Field(min_length=2, max_length=30)
+
+
+class PublicBookingCheckoutRequest(BaseModel):
+    success_path: Optional[str] = "/fr/booking/confirmation"
+    cancel_path: Optional[str] = "/fr/booking/confirmation"
 
 class BookingPaymentConfirmationRequest(BaseModel):
     session_id: str
@@ -1136,6 +1155,7 @@ PAYMENT_METHOD_LABELS = {
     "cb": "Carte bancaire",
     "cash": "Espèces",
     "virement": "Virement bancaire",
+    "invoice": "Sur facture",
 }
 PAYMENT_STATUS_LABELS = {
     "pending": "À payer",
@@ -1181,6 +1201,8 @@ def normalize_payment_method_code(value: Any, fallback: Any = None) -> Optional[
         return "cash"
     if "virement" in normalized or "transfer" in normalized:
         return "virement"
+    if "invoice" in normalized or "facture" in normalized:
+        return "invoice"
     return None
 
 def normalize_payment_status_code(value: Any) -> Optional[str]:
@@ -3949,12 +3971,14 @@ async def send_public_booking_confirmation(booking: dict) -> bool:
     amount_label = f"{float(price):.2f} €" if price is not None else "À confirmer"
     body_html = f"""
 <p style="margin:0 0 12px 0;">Bonjour <strong>{html_escape(str(booking.get('client_name') or ''))}</strong>,</p>
-<p style="margin:0 0 12px 0;">Votre réservation Econnect VTC a bien été enregistrée. Le paiement s’effectuera en espèces au chauffeur.</p>
+<p style="margin:0 0 12px 0;">Votre réservation Econnect VTC est confirmée. Vous pouvez régler en ligne, au chauffeur ou sur facture depuis la page de confirmation.</p>
 <table cellpadding="0" cellspacing="0" border="0" width="100%" style="font-size:14px;margin-bottom:16px;">
   <tr><td style="padding:6px 0;color:#A1A1AA;">Référence</td><td style="padding:6px 0;color:#FAFAFA;">{html_escape(booking_short_reference(booking.get('id')))}</td></tr>
   <tr><td style="padding:6px 0;color:#A1A1AA;">Date</td><td style="padding:6px 0;color:#FAFAFA;">{html_escape(str(booking.get('pickup_date')))} à {html_escape(str(booking.get('pickup_time')))}</td></tr>
   <tr><td style="padding:6px 0;color:#A1A1AA;">Trajet</td><td style="padding:6px 0;color:#FAFAFA;">{html_escape(str(booking.get('pickup_address')))} → {html_escape(str(booking.get('dropoff_address')))}</td></tr>
   <tr><td style="padding:6px 0;color:#A1A1AA;">Prix fixe</td><td style="padding:6px 0;color:#D4AF37;">{html_escape(amount_label)}</td></tr>
+  <tr><td style="padding:6px 0;color:#A1A1AA;">Vol / train</td><td style="padding:6px 0;color:#FAFAFA;">{html_escape(str(booking.get('flight_number') or booking.get('train_number') or '-'))}</td></tr>
+  <tr><td style="padding:6px 0;color:#A1A1AA;">Valises</td><td style="padding:6px 0;color:#FAFAFA;">{int(booking.get('luggage_count') or 0)}</td></tr>
 </table>
 <p style="margin:0;color:#A1A1AA;">Notre équipe vous contactera si une précision est nécessaire.</p>
 """
@@ -3964,8 +3988,8 @@ async def send_public_booking_confirmation(booking: dict) -> bool:
         build_email_html(
             title="Réservation enregistrée",
             body_html=body_html,
-            cta_label="Contacter Econnect VTC",
-            cta_url=FRONTEND_URL,
+            cta_label="Voir ma confirmation",
+            cta_url=f"{FRONTEND_URL}/fr/booking/confirmation?booking_id={booking.get('id')}",
         ),
         template_key=TEMPLATE_KEY_BOOKING_CREATED,
         template_params={
@@ -3978,8 +4002,11 @@ async def send_public_booking_confirmation(booking: dict) -> bool:
             "DROPOFF_ADDRESS": booking.get("dropoff_address"),
             "DISTANCE_KM": booking.get("distance_km"),
             "AMOUNT": amount_label,
-            "PAYMENT_MODE": "cash",
-            "BOOKING_URL": FRONTEND_URL,
+            "PAYMENT_MODE": booking.get("payment_method") or "pending",
+            "FLIGHT_NUMBER": booking.get("flight_number") or "",
+            "TRAIN_NUMBER": booking.get("train_number") or "",
+            "LUGGAGE_COUNT": booking.get("luggage_count") or 0,
+            "BOOKING_URL": f"{FRONTEND_URL}/fr/booking/confirmation?booking_id={booking.get('id')}",
         },
     )
 
@@ -4862,11 +4889,13 @@ async def _create_and_send_activation_token(user_id: str, user_email: str, user_
     """Generate an activation token, store its hash, and send the activation email."""
     raw_token = secrets.token_urlsafe(32)
     token_hash = _hash_verification_token(raw_token)
+    activation_code = f"{secrets.randbelow(1_000_000):06d}"
     now = datetime.now(timezone.utc)
     await db.email_verification_tokens.insert_one({
         "id": str(uuid.uuid4()),
         "user_id": user_id,
         "token_hash": token_hash,
+        "code_hash": _hash_verification_token(activation_code),
         "expires_at": now + timedelta(hours=_ACTIVATION_TOKEN_TTL_HOURS),
         "used": False,
         "created_at": now,
@@ -4877,6 +4906,7 @@ async def _create_and_send_activation_token(user_id: str, user_email: str, user_
 <p style="margin: 0 0 16px 0;">Bonjour {html_escape(user_name)},</p>
 <p style="margin: 0 0 16px 0;">Merci de vous être inscrit(e) sur Econnect VTC.</p>
 <p style="margin: 0 0 24px 0;">Cliquez sur le bouton ci-dessous pour activer votre compte :</p>
+<p style="margin:0 0 24px 0;font-size:24px;font-weight:700;letter-spacing:6px;color:#D4AF37;">{activation_code}</p>
 <p style="margin: 24px 0 8px 0; color: #A1A1AA; font-size: 13px;">
   Ce lien est valide pendant <strong style="color: #FAFAFA;">{_ACTIVATION_TOKEN_TTL_HOURS} heures</strong>.
 </p>
@@ -4898,6 +4928,7 @@ async def _create_and_send_activation_token(user_id: str, user_email: str, user_
         template_params={
             "CLIENT_NAME": user_name,
             "ACTIVATION_URL": activation_link,
+            "ACTIVATION_CODE": activation_code,
             "ACTIVATION_EXPIRY_HOURS": _ACTIVATION_TOKEN_TTL_HOURS,
         },
     )
@@ -4910,6 +4941,71 @@ async def _create_and_send_activation_token(user_id: str, user_email: str, user_
 class ResendActivationRequest(BaseModel):
     email: EmailStr
 
+
+class ActivationCodeRequest(BaseModel):
+    email: EmailStr
+    code: str = Field(pattern=r"^\d{6}$")
+
+
+async def _enforce_activation_code_limits(email: str, request: Optional[Request]) -> None:
+    collection = getattr(db, "activation_code_limits", None)
+    if collection is None or request is None:
+        return
+    now = datetime.now(timezone.utc)
+    timestamp = int(now.timestamp())
+    identity = request.client.host if request.client else "unknown"
+    identity_hash = hashlib.sha256(f"{JWT_SECRET}:{email.lower()}:{identity}".encode()).hexdigest()
+    minute_bucket = timestamp // 60
+    hour_bucket = timestamp // 3600
+    for scope, bucket, window, limit in (
+        ("minute", minute_bucket, 60, 5),
+        ("hour", hour_bucket, 3600, 20),
+    ):
+        counter_id = f"{scope}:{identity_hash}:{bucket}"
+        counter = await collection.find_one_and_update(
+            {"_id": counter_id},
+            {"$inc": {"count": 1}, "$setOnInsert": {"expires_at": now + timedelta(seconds=window + 60)}},
+            upsert=True,
+            return_document=ReturnDocument.AFTER,
+        )
+        if counter and counter.get("count", 0) > limit:
+            raise HTTPException(
+                status_code=429,
+                detail="Trop de tentatives. Réessayez plus tard.",
+                headers={"Retry-After": str(window - timestamp % window)},
+            )
+
+
+async def _activate_user_account(user: dict, record: dict, response: Response) -> dict:
+    await db.users.update_one(
+        {"id": user["id"]},
+        {"$set": {"email_verified": True}}
+    )
+    await db.email_verification_tokens.update_one(
+        {"id": record["id"]},
+        {"$set": {"used": True}}
+    )
+    bookings = getattr(db, "bookings", None)
+    if bookings is not None:
+        await bookings.update_many(
+            {
+                "client_id": None,
+                "client_email": {"$regex": f"^{re.escape(user['email'])}$", "$options": "i"},
+            },
+            {"$set": {"client_id": user["id"]}},
+        )
+    access_token = create_access_token(user["id"], user["email"], user["role"])
+    refresh_token = create_refresh_token(user["id"])
+    response.set_cookie(key="access_token", value=access_token, httponly=True, secure=False, samesite="lax", max_age=86400, path="/")
+    response.set_cookie(key="refresh_token", value=refresh_token, httponly=True, secure=False, samesite="lax", max_age=604800, path="/")
+    return {
+        "id": user["id"],
+        "email": user["email"],
+        "name": user["name"],
+        "phone": user.get("phone"),
+        "role": user["role"],
+    }
+
 @api_router.get("/auth/activate-email")
 async def activate_email(token: str, response: Response):
     """Activate a user account via the email activation token."""
@@ -4921,29 +5017,31 @@ async def activate_email(token: str, response: Response):
     if user is None:
         raise HTTPException(status_code=400, detail="Lien d'activation invalide ou expiré")
 
-    # Mark email as verified and invalidate the token
-    await db.users.update_one(
-        {"id": user["id"]},
-        {"$set": {"email_verified": True}}
-    )
-    await db.email_verification_tokens.update_one(
-        {"id": record["id"]},
-        {"$set": {"used": True}}
-    )
     logger.info(f"Email verified for user {user['id']}")
+    return await _activate_user_account(user, record, response)
 
-    access_token = create_access_token(user["id"], user["email"], user["role"])
-    refresh_token = create_refresh_token(user["id"])
-    response.set_cookie(key="access_token", value=access_token, httponly=True, secure=False, samesite="lax", max_age=86400, path="/")
-    response.set_cookie(key="refresh_token", value=refresh_token, httponly=True, secure=False, samesite="lax", max_age=604800, path="/")
 
-    return {
-        "id": user["id"],
-        "email": user["email"],
-        "name": user["name"],
-        "phone": user.get("phone"),
-        "role": user["role"],
-    }
+@api_router.post("/auth/activate-email-code")
+async def activate_email_code(
+    payload: ActivationCodeRequest,
+    response: Response,
+    request: Request,
+):
+    await _enforce_activation_code_limits(str(payload.email), request)
+    user = await db.users.find_one(
+        {"email": {"$regex": f"^{re.escape(str(payload.email))}$", "$options": "i"}}
+    )
+    if not user:
+        raise HTTPException(status_code=400, detail="Email ou code d’activation invalide.")
+    record = await db.email_verification_tokens.find_one({
+        "user_id": user["id"],
+        "code_hash": _hash_verification_token(payload.code),
+        "used": False,
+        "expires_at": {"$gt": datetime.now(timezone.utc)},
+    }, sort=[("created_at", -1)])
+    if not record:
+        raise HTTPException(status_code=400, detail="Email ou code d’activation invalide.")
+    return await _activate_user_account(user, record, response)
 
 @api_router.post("/auth/resend-activation")
 async def resend_activation(data: ResendActivationRequest):
@@ -5109,6 +5207,8 @@ def _build_client_booking_doc(
         "dropoff_lng": booking.dropoff_lng,
         "pickup_postcode": booking.pickup_postcode,
         "dropoff_postcode": booking.dropoff_postcode,
+        "pickup_location_kind": booking.pickup_location_kind,
+        "dropoff_location_kind": booking.dropoff_location_kind,
         "pickup_date": booking.pickup_date,
         "pickup_time": booking.pickup_time,
         "transfer_type": booking.transfer_type,
@@ -5119,6 +5219,9 @@ def _build_client_booking_doc(
         "estimated_price": booking.estimated_price,
         "notes": booking.notes,
         "disposition_hours": booking.disposition_hours,
+        "flight_number": booking.flight_number,
+        "train_number": booking.train_number,
+        "luggage_count": booking.luggage_count,
         "passenger_count": booking.passenger_count,
         "baby_seat_count": booking.baby_seat_count,
         "adult_count": booking.adult_count,
@@ -5159,7 +5262,7 @@ def _build_guest_booking_doc(
     terms_consent: dict,
 ) -> dict:
     payment_method = normalize_payment_method_code(booking.payment_method)
-    if payment_method not in {"cb", "cash"}:
+    if payment_method not in {None, "cb", "cash", "invoice"}:
         raise HTTPException(status_code=422, detail="Mode de paiement public invalide.")
     return {
         **_build_client_booking_doc(
@@ -5176,8 +5279,8 @@ def _build_guest_booking_doc(
         "client_id": None,
         "estimated_price": estimated_price,
         "payment_method": payment_method,
-        "payment_mode": "deferred" if payment_method == "cash" else "immediate",
-        "source": "ads_landing",
+        "payment_mode": "immediate" if payment_method == "cb" else "deferred",
+        "source": "ads_landing" if booking.landing_page else "website_guest",
     }
 
 
@@ -5218,6 +5321,11 @@ async def _resolve_client_booking_price(booking: BookingCreate) -> float:
         if pickup_zone and dropoff_zone and pickup_zone != dropoff_zone
         else None
     )
+    if not booking.vehicle_category_id:
+        supplied_price = booking.estimated_price
+        if not isinstance(supplied_price, (int, float)) or float(supplied_price) <= 0:
+            raise HTTPException(status_code=400, detail="Le montant estimé est requis pour le paiement")
+        return round_amount(float(supplied_price))
     if booking.transfer_type != "simple" or fixed_route is None:
         supplied_price = booking.estimated_price
         if not isinstance(supplied_price, (int, float)) or float(supplied_price) <= 0:
@@ -5229,8 +5337,6 @@ async def _resolve_client_booking_price(booking: BookingCreate) -> float:
         if not isinstance(supplied_price, (int, float)) or float(supplied_price) <= 0:
             raise HTTPException(status_code=400, detail="Le montant estimé est requis pour le paiement")
         return round_amount(float(supplied_price))
-    if not booking.vehicle_category_id:
-        raise HTTPException(status_code=422, detail="Sélectionnez une gamme de véhicule.")
     if booking.distance_km is None:
         raise HTTPException(status_code=422, detail="La distance du trajet est requise.")
     estimates = await calculate_price_estimates(
@@ -5368,11 +5474,21 @@ async def _prepare_public_booking(
     terms_consent: dict,
 ) -> tuple[dict, PriceEstimate]:
     require_booking_coordinates(booking)
-    if booking.transfer_type != "simple":
-        raise HTTPException(status_code=422, detail="Les réservations publiques concernent uniquement les transferts simples.")
     _validate_public_pickup_schedule(booking.pickup_date, booking.pickup_time)
     if not booking.vehicle_category_id:
         raise HTTPException(status_code=422, detail="Sélectionnez une gamme de véhicule.")
+    airport_related = any(
+        token in f"{booking.pickup_address} {booking.dropoff_address} {booking.pickup_location_kind or ''} {booking.dropoff_location_kind or ''}".lower()
+        for token in ("aeroport", "aéroport", "airport", "cdg", "orly", "beauvais", "roissy", "terminal")
+    )
+    station_related = any(
+        token in f"{booking.pickup_address} {booking.dropoff_address} {booking.pickup_location_kind or ''} {booking.dropoff_location_kind or ''}".lower()
+        for token in ("gare", "station", "railway", "train_station")
+    )
+    if airport_related and not booking.flight_number:
+        raise HTTPException(status_code=422, detail="Le numéro de vol est requis pour un trajet aéroport.")
+    if station_related and not booking.train_number:
+        raise HTTPException(status_code=422, detail="Le numéro de train est requis pour une prise en charge en gare.")
 
     route = await calculate_map_route(MapRouteRequest(
         pickup=MapPosition(lat=booking.pickup_lat, lng=booking.pickup_lng),
@@ -5393,6 +5509,7 @@ async def _prepare_public_booking(
         dropoff_lng=booking.dropoff_lng,
         pickup_postcode=booking.pickup_postcode,
         dropoff_postcode=booking.dropoff_postcode,
+        disposition_hours=booking.disposition_hours,
         landing_page=booking.landing_page,
     )
     selected = next((item for item in estimates if item.category_id == booking.vehicle_category_id), None)
@@ -5409,6 +5526,12 @@ async def _prepare_public_booking(
         raise HTTPException(
             status_code=422,
             detail=f"Cette gamme accueille au maximum {int(max_passengers)} passagers.",
+        )
+    max_luggage = category.get("max_luggage")
+    if max_luggage is not None and booking.luggage_count > int(max_luggage):
+        raise HTTPException(
+            status_code=422,
+            detail=f"Cette gamme accepte au maximum {int(max_luggage)} valises.",
         )
 
     booking.distance_km = distance_km
@@ -5459,72 +5582,143 @@ async def create_public_booking(booking: PublicBookingCreate, request: Request):
     await _enforce_public_booking_limits(request)
     terms_consent = await _record_booking_terms_consent(booking)
     booking_doc, _ = await _prepare_public_booking(booking, terms_consent)
-    payment_method = booking_doc["payment_method"]
     booking_doc.pop("_id", None)
-
-    if payment_method == "cash":
-        booking_doc["status"] = "QUOTE_ACCEPTED"
-        await db.bookings.insert_one(booking_doc)
-        await _notify_admin_booking_alert(booking_doc, "new_booking")
-        try:
-            await send_public_booking_confirmation(booking_doc)
-        except Exception as exc:
-            logger.error("Failed to send public booking confirmation for %s: %s", booking_doc["id"], exc)
-        return PublicBookingResponse(
-            booking_id=booking_doc["id"],
-            booking=BookingResponse(**booking_doc),
-        )
-
-    _ensure_stripe_configured()
+    booking_doc["status"] = "QUOTE_ACCEPTED"
     await db.bookings.insert_one(booking_doc)
+    await _notify_admin_booking_alert(booking_doc, "new_booking")
     try:
+        await send_public_booking_confirmation(booking_doc)
+    except Exception as exc:
+        logger.error("Failed to send public booking confirmation for %s: %s", booking_doc["id"], exc)
+    return PublicBookingResponse(
+        booking_id=booking_doc["id"],
+        booking=BookingResponse(**booking_doc),
+    )
+
+
+@api_router.get("/public/bookings/{booking_id}", response_model=BookingResponse)
+async def get_public_booking(booking_id: str):
+    booking = await db.bookings.find_one({"id": booking_id}, {"_id": 0})
+    if not booking:
+        raise HTTPException(status_code=404, detail="Réservation publique introuvable")
+    enrich_booking_payment_tracking(booking)
+    return BookingResponse(**booking)
+
+
+@api_router.post("/public/bookings/{booking_id}/payment-method", response_model=BookingResponse)
+async def choose_public_payment_method(booking_id: str, payload: PublicPaymentMethodRequest):
+    payment_method = normalize_payment_method_code(payload.payment_method)
+    if payment_method not in {"cash", "invoice"}:
+        raise HTTPException(status_code=422, detail="Choisissez le paiement au chauffeur ou sur facture.")
+    booking = await db.bookings.find_one({"id": booking_id}, {"_id": 0})
+    if not booking:
+        raise HTTPException(status_code=404, detail="Réservation publique introuvable")
+    if booking.get("payment_status") in {"paid", "partially_paid"}:
+        raise HTTPException(status_code=409, detail="Cette réservation a déjà un paiement en cours ou terminé.")
+    update = {
+        "payment_method": payment_method,
+        "payment_mode": "deferred",
+        "status": "QUOTE_ACCEPTED",
+        "updated_at": datetime.now(timezone.utc),
+    }
+    await db.bookings.update_one({"id": booking_id}, {"$set": update})
+    updated = {**booking, **update}
+    enrich_booking_payment_tracking(updated)
+    return BookingResponse(**updated)
+
+
+@api_router.post("/public/bookings/{booking_id}/checkout", response_model=BookingCheckoutResponse)
+async def create_public_booking_checkout(booking_id: str, payload: PublicBookingCheckoutRequest):
+    _ensure_stripe_configured()
+    booking = await db.bookings.find_one({"id": booking_id}, {"_id": 0})
+    if not booking:
+        raise HTTPException(status_code=404, detail="Réservation publique introuvable")
+    if booking.get("payment_status") in {"paid", "partially_paid"}:
+        raise HTTPException(status_code=409, detail="Le paiement initial est déjà finalisé.")
+    existing_session_id = booking.get("stripe_checkout_session_id")
+    if existing_session_id:
+        try:
+            existing_session = stripe.checkout.Session.retrieve(existing_session_id)
+        except Exception as exc:
+            logger.warning("Failed to retrieve public Stripe checkout %s: %s", existing_session_id, exc)
+            raise HTTPException(status_code=502, detail="Impossible de vérifier le paiement Stripe existant.")
+        if _normalized_stripe_value(existing_session, "status") == "open":
+            existing_url = _stripe_value(existing_session, "url")
+            if existing_url:
+                return BookingCheckoutResponse(
+                    booking_id=booking_id,
+                    checkout_url=existing_url,
+                    session_id=existing_session_id,
+                    publishable_key=STRIPE_PUBLISHABLE_KEY,
+                )
+        if _is_paid_checkout_session(existing_session):
+            updated, _ = await _mark_booking_paid(existing_session)
+            if updated and updated.get("payment_status") in {"paid", "partially_paid"}:
+                raise HTTPException(status_code=409, detail="Le paiement initial est déjà finalisé.")
+    try:
+        amount = round_amount(float(booking["estimated_price"]))
+    except (KeyError, TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="Le montant de la réservation est indisponible.")
+    if amount <= 0:
+        raise HTTPException(status_code=400, detail="Le montant de la réservation est invalide.")
+
+    try:
+        idempotency_suffix = f"attempt-{booking.get('stripe_checkout_attempt', 1)}"
         session = stripe.checkout.Session.create(
             mode="payment",
-            payment_method_types=["card"],
+            automatic_payment_methods={"enabled": True},
             line_items=[{
                 "quantity": 1,
                 "price_data": {
                     "currency": "eur",
-                    "unit_amount": int(round(float(booking_doc["estimated_price"]) * 100)),
+                    "unit_amount": int(round(amount * 100)),
                     "product_data": {
-                        "name": f"Réservation VTC #{booking_short_reference(booking_doc['id'])}",
-                        "description": f"{booking_doc['pickup_address']} → {booking_doc['dropoff_address']}",
+                        "name": f"Réservation VTC #{booking_short_reference(booking_id)}",
+                        "description": f"{booking['pickup_address']} → {booking['dropoff_address']}",
                     },
                 },
             }],
-            customer_email=booking_doc["client_email"],
+            customer_email=booking.get("client_email"),
             metadata={
-                "booking_id": booking_doc["id"],
+                "booking_id": booking_id,
                 "client_id": "",
                 "payment_method": "cb",
                 "payment_scope": "full",
-                "source": "landing",
+                "source": booking.get("source") or "website_guest",
             },
             success_url=_safe_frontend_url(
-                booking.success_path,
+                payload.success_path,
                 "/fr/booking/confirmation",
-                [("booking_id", booking_doc["id"]), ("session_id", "{CHECKOUT_SESSION_ID}")],
+                [("booking_id", booking_id), ("session_id", "{CHECKOUT_SESSION_ID}")],
             ),
             cancel_url=_safe_frontend_url(
-                booking.cancel_path,
-                "/fr/booking/cancel",
-                [("booking_id", booking_doc["id"])],
+                payload.cancel_path,
+                "/fr/booking/confirmation",
+                [("booking_id", booking_id)],
             ),
+            idempotency_key=f"public-booking:{booking_id}:{idempotency_suffix}",
         )
     except Exception as exc:
-        await db.bookings.update_one({"id": booking_doc["id"]}, {"$set": {"payment_status": "failed"}})
-        raise HTTPException(status_code=502, detail=f"Impossible de créer la session Stripe: {exc}")
+        logger.error("Failed to create public Stripe checkout for %s: %s", booking_id, exc)
+        raise HTTPException(status_code=502, detail="Impossible de créer le paiement Stripe.")
 
+    session_id = _stripe_value(session, "id")
+    checkout_url = _stripe_value(session, "url")
+    if not session_id or not checkout_url:
+        raise HTTPException(status_code=502, detail="Stripe n’a pas retourné de session valide.")
     await db.bookings.update_one(
-        {"id": booking_doc["id"]},
-        {"$set": {"stripe_checkout_session_id": _stripe_value(session, "id")}},
+        {"id": booking_id},
+        {"$set": {
+            "payment_method": "cb",
+            "payment_mode": "immediate",
+            "stripe_checkout_session_id": session_id,
+        }},
     )
-    booking_doc["stripe_checkout_session_id"] = _stripe_value(session, "id")
-    return PublicBookingResponse(
-        booking_id=booking_doc["id"],
-        booking=BookingResponse(**booking_doc),
-        checkout_url=_stripe_value(session, "url"),
-        session_id=_stripe_value(session, "id"),
+    return BookingCheckoutResponse(
+        booking_id=booking_id,
+        checkout_url=checkout_url,
+        session_id=session_id,
+        publishable_key=STRIPE_PUBLISHABLE_KEY,
     )
 
 @api_router.post("/bookings/{booking_id}/checkout/resume", response_model=BookingCheckoutResponse)
@@ -5540,9 +5734,14 @@ async def resume_booking_checkout(
         raise HTTPException(status_code=404, detail="Réservation non trouvée")
     if booking.get("client_id") != user["id"]:
         raise HTTPException(status_code=403, detail="Accès refusé à cette réservation")
+    is_claimed_guest_booking = (
+        booking.get("source") in {"ads_landing", "website_guest"}
+        and normalize_booking_status(booking.get("status")) == "QUOTE_ACCEPTED"
+    )
     if (
-        normalize_booking_status(booking.get("status")) != "DRAFT"
+        normalize_booking_status(booking.get("status")) not in {"DRAFT", "QUOTE_ACCEPTED"}
         or normalize_payment_status_code(booking.get("payment_status")) != "pending"
+        or (normalize_booking_status(booking.get("status")) == "QUOTE_ACCEPTED" and not is_claimed_guest_booking)
     ):
         raise HTTPException(status_code=409, detail="Cette réservation ne nécessite plus de paiement initial")
 
@@ -5656,9 +5855,7 @@ async def get_booking_detail_client(booking_id: str, request: Request):
 
 
 def _is_paid_checkout_session(session: dict) -> bool:
-    payment_status = _normalized_stripe_value(session, "payment_status")
-    session_status = _normalized_stripe_value(session, "status")
-    return payment_status == "paid" or session_status == "complete"
+    return _normalized_stripe_value(session, "payment_status") == "paid"
 
 
 def _stripe_amount_to_float(amount) -> Optional[float]:
@@ -5828,15 +6025,14 @@ async def _handle_checkout_session_expired(session: dict) -> None:
     await db.bookings.update_one(
         {
             "id": booking_id,
-            "source": "ads_landing",
+            "source": {"$in": ["ads_landing", "website_guest"]},
             "payment_status": "pending",
             "stripe_checkout_session_id": session_id,
         },
-        {"$set": {
-            "payment_status": "failed",
-            "status": "cancelled",
-            "cancellation_reason": "Session de paiement Stripe expirée",
-        }},
+        {
+            "$unset": {"stripe_checkout_session_id": ""},
+            "$inc": {"stripe_checkout_attempt": 1},
+        },
     )
 
 
@@ -5860,11 +6056,11 @@ async def stripe_webhook(request: Request):
     }:
         data = _stripe_value(event, "data") or {}
         session = _stripe_value(data, "object", {})
-        if _stripe_value(event, "type") != "checkout.session.completed":
-            if (_stripe_value(session, "metadata") or {}).get("payment_scope") == "supplementary":
-                await reconcile_checkout(db, session)
-            elif _stripe_value(event, "type") == "checkout.session.expired":
-                await _handle_checkout_session_expired(session)
+        event_type = _stripe_value(event, "type")
+        if (_stripe_value(session, "metadata") or {}).get("payment_scope") == "supplementary":
+            await reconcile_checkout(db, session)
+        elif event_type == "checkout.session.expired":
+            await _handle_checkout_session_expired(session)
         else:
             await _handle_checkout_session_completed(session)
 
@@ -8099,7 +8295,10 @@ def render_landing_page_fares(page: dict, fixed_fares: dict) -> dict:
 
 
 async def get_fixed_transfer_fares() -> dict:
-    stored = await db.fixed_transfer_fares.find_one({"key": "landing"}, {"_id": 0, "fares": 1})
+    collection = getattr(db, "fixed_transfer_fares", None)
+    if collection is None:
+        return copy.deepcopy(DEFAULT_FIXED_TRANSFER_FARES)
+    stored = await collection.find_one({"key": "landing"}, {"_id": 0, "fares": 1})
     if not stored:
         return copy.deepcopy(DEFAULT_FIXED_TRANSFER_FARES)
     fares = stored.get("fares")
@@ -8861,6 +9060,7 @@ app.include_router(api_router)
 @app.on_event("startup")
 async def startup_event():
     await db.map_request_limits.create_index("expires_at", expireAfterSeconds=0)
+    await db.activation_code_limits.create_index("expires_at", expireAfterSeconds=0)
     await db.public_booking_limits.create_index("expires_at", expireAfterSeconds=0)
     # Create indexes
     await db.users.create_index("email", unique=True)

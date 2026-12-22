@@ -395,9 +395,12 @@ class TestActivateEmailEndpoint(unittest.IsolatedAsyncioTestCase):
 
         mock_response = MagicMock()
         mock_response.set_cookie = MagicMock()
+        mock_bookings = MagicMock()
+        mock_bookings.update_many = AsyncMock()
 
         with patch.object(server.db, "email_verification_tokens", mock_tokens), \
-             patch.object(server.db, "users", mock_users):
+             patch.object(server.db, "users", mock_users), \
+             patch.object(server.db, "bookings", mock_bookings):
             result = await server.activate_email(token=raw, response=mock_response)
 
         self.assertEqual(result["email"], "test@example.com")
@@ -432,9 +435,12 @@ class TestActivateEmailEndpoint(unittest.IsolatedAsyncioTestCase):
 
         mock_response = MagicMock()
         mock_response.set_cookie = MagicMock()
+        mock_bookings = MagicMock()
+        mock_bookings.update_many = AsyncMock()
 
         with patch.object(server.db, "email_verification_tokens", mock_tokens), \
-             patch.object(server.db, "users", mock_users):
+             patch.object(server.db, "users", mock_users), \
+             patch.object(server.db, "bookings", mock_bookings):
             await server.activate_email(token=raw, response=mock_response)
 
         # Two cookies should be set: access_token and refresh_token

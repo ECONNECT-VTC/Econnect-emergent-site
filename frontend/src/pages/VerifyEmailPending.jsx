@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useLocation, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import axios from 'axios';
 import { Button } from '@/components/ui/button';
@@ -8,10 +8,13 @@ import { Label } from '@/components/ui/label';
 import { Envelope, CircleNotch, CheckCircle } from '@phosphor-icons/react';
 import API_URL from '../config';
 import { logApiError, parseApiError } from '../utils/apiErrors';
+import { useAuth } from '@/contexts/AuthContext';
 
 const VerifyEmailPending = () => {
   const { lang = 'fr' } = useParams();
   const location = useLocation();
+  const navigate = useNavigate();
+  const { checkAuth } = useAuth();
   const initialEmail = location.state?.email || '';
   const activationEmailSent = location.state?.activationEmailSent !== false;
 
@@ -19,6 +22,8 @@ const VerifyEmailPending = () => {
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState('');
+  const [code, setCode] = useState('');
+  const [activating, setActivating] = useState(false);
 
   const handleResend = async (e) => {
     e.preventDefault();
@@ -32,6 +37,25 @@ const VerifyEmailPending = () => {
       setError(parseApiError(err, 'Une erreur est survenue. Veuillez réessayer.'));
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleActivateCode = async (event) => {
+    event.preventDefault();
+    setError('');
+    setActivating(true);
+    try {
+      await axios.post(
+        `${API_URL}/api/auth/activate-email-code`,
+        { email, code },
+        { withCredentials: true }
+      );
+      await checkAuth();
+      navigate(`/${lang}/client`, { replace: true });
+    } catch (err) {
+      setError(parseApiError(err, 'Code invalide ou expiré.'));
+    } finally {
+      setActivating(false);
     }
   };
 
@@ -53,7 +77,7 @@ const VerifyEmailPending = () => {
           <p className="text-[#A1A1AA] mb-6">
             {activationEmailSent ? (
               <>
-                Un lien d'activation a été envoyé à{' '}
+                Un lien et un code d'activation ont été envoyés à{' '}
                 <strong className="text-white">{initialEmail || 'votre adresse email'}</strong>.
                 <br />Cliquez sur ce lien pour activer votre compte.
               </>
@@ -73,6 +97,25 @@ const VerifyEmailPending = () => {
           </div>
 
           <div className="border-t border-white/10 pt-6">
+            <form onSubmit={handleActivateCode} className="mb-6 space-y-3">
+              <Label htmlFor="activation-code" className="text-[#A1A1AA] text-sm">Code reçu par email</Label>
+              <Input
+                id="activation-code"
+                value={code}
+                onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
+                inputMode="numeric"
+                pattern="[0-9]{6}"
+                maxLength={6}
+                required
+                placeholder="123456"
+                className="bg-[#1E1E1E] border-white/10 text-center text-xl tracking-[0.4em]"
+                data-testid="activation-code-input"
+              />
+              {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
+              <Button type="submit" disabled={activating || code.length !== 6} className="w-full bg-[#D4AF37] font-semibold text-black">
+                {activating ? <CircleNotch size={18} className="animate-spin" /> : 'Activer mon compte'}
+              </Button>
+            </form>
             <p className="text-[#A1A1AA] text-sm mb-4">Vous n'avez pas reçu l'email ?</p>
 
             {success ? (
@@ -82,7 +125,7 @@ const VerifyEmailPending = () => {
               </div>
             ) : (
               <form onSubmit={handleResend} className="space-y-3">
-                {error && (
+                {error && !code && (
                   <div className="bg-red-500/10 border border-red-500/50 text-red-400 px-4 py-3 rounded-lg text-sm" data-testid="resend-error">
                     {error}
                   </div>

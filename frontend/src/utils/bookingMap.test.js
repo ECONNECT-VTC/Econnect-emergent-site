@@ -17,6 +17,7 @@ it('converts geocoder longitude/latitude to Leaflet coordinates and includes add
     label: 'Gare du Nord, 18 Rue de Dunkerque, 75010, Paris',
     position: [48.88, 2.355],
     postcode: '75010',
+    kind: null,
   }]);
   expect(axios.post.mock.calls[0][1].q).toBe('Gare du Nord');
 });
@@ -45,6 +46,8 @@ it('preserves geocoder postcodes in booking pricing coordinates', () => {
     dropoff_lng: 2.55,
     pickup_postcode: '75001',
     dropoff_postcode: '95700',
+    pickup_location_kind: null,
+    dropoff_location_kind: null,
   });
   expect(addressesFromBooking({
     pickup_address: pickup.label,
