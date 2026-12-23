@@ -2,7 +2,7 @@ import os
 import sys
 import unittest
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 os.environ.setdefault("MONGO_URL", "mongodb://localhost:27017")
 os.environ.setdefault("DB_NAME", "test_db")
@@ -64,11 +64,13 @@ class TestStripeCheckoutFlow(unittest.IsolatedAsyncioTestCase):
             resolved = await server.resolve_vehicle_category_name("uuid-1")
 
         self.assertEqual(resolved, "Green")
-        vehicle_categories.find_one.assert_awaited_once_with({"id": "uuid-1"})
+        vehicle_categories.find_one.assert_awaited_once_with({"id": "uuid-1"}, {"_id": 0})
 
     async def test_resolve_vehicle_category_name_falls_back_to_name_lookup(self):
+        cursor = SimpleNamespace(to_list=AsyncMock(return_value=[{"id": "uuid-2", "name": "Berline"}]))
         vehicle_categories = SimpleNamespace(
-            find_one=AsyncMock(side_effect=[None, {"id": "uuid-2", "name": "Berline"}])
+            find_one=AsyncMock(return_value=None),
+            find=Mock(return_value=cursor),
         )
         fake_db = SimpleNamespace(vehicle_categories=vehicle_categories)
 
@@ -76,37 +78,22 @@ class TestStripeCheckoutFlow(unittest.IsolatedAsyncioTestCase):
             resolved = await server.resolve_vehicle_category_name("Berline")
 
         self.assertEqual(resolved, "Berline")
-        self.assertEqual(vehicle_categories.find_one.await_count, 2)
-        self.assertEqual(
-            vehicle_categories.find_one.await_args_list[0].args[0],
-            {"id": "Berline"},
-        )
-        self.assertEqual(
-            vehicle_categories.find_one.await_args_list[1].args[0],
-            {"name": "Berline"},
-        )
+        vehicle_categories.find_one.assert_awaited_once_with({"id": "Berline"}, {"_id": 0})
+        vehicle_categories.find.assert_called_once_with({}, {"_id": 0})
+        cursor.to_list.assert_awaited_once_with(100)
 
     async def test_resolve_vehicle_category_name_returns_reference_as_last_resort(self):
-        vehicle_categories = SimpleNamespace(find_one=AsyncMock(side_effect=[None, None, None]))
+        cursor = SimpleNamespace(to_list=AsyncMock(return_value=[{"id": "uuid-2", "name": "Berline"}]))
+        vehicle_categories = SimpleNamespace(find_one=AsyncMock(return_value=None), find=Mock(return_value=cursor))
         fake_db = SimpleNamespace(vehicle_categories=vehicle_categories)
 
         with patch.object(server, "db", fake_db):
             resolved = await server.resolve_vehicle_category_name("Confort Premium")
 
         self.assertEqual(resolved, "Confort Premium")
-        self.assertEqual(vehicle_categories.find_one.await_count, 3)
-        self.assertEqual(
-            vehicle_categories.find_one.await_args_list[0].args[0],
-            {"id": "Confort Premium"},
-        )
-        self.assertEqual(
-            vehicle_categories.find_one.await_args_list[1].args[0],
-            {"name": "Confort Premium"},
-        )
-        self.assertEqual(
-            vehicle_categories.find_one.await_args_list[2].args[0],
-            {"name": {"$regex": "^Confort\\ Premium$", "$options": "i"}},
-        )
+        vehicle_categories.find_one.assert_awaited_once_with({"id": "Confort Premium"}, {"_id": 0})
+        vehicle_categories.find.assert_called_once_with({}, {"_id": 0})
+        cursor.to_list.assert_awaited_once_with(100)
 
     async def test_create_booking_checkout_creates_session(self):
         bookings = InMemoryBookingsCollection()

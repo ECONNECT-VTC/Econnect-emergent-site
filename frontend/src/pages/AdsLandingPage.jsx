@@ -23,6 +23,7 @@ import BookingTermsAcceptance from '@/components/BookingTermsAcceptance';
 import useBookingRoute from '@/hooks/useBookingRoute';
 import useBookingTerms from '@/hooks/useBookingTerms';
 import { bookingCoordinates } from '@/utils/bookingMap';
+import { getVehicleCategoryPresentation } from '@/utils/vehicleCategories';
 import {
   API_URL,
   CONTACT_PHONE,
@@ -318,7 +319,9 @@ const AdsLandingPage = ({ variant = 'paris' }) => {
         withCredentials: true,
       });
       const available = (Array.isArray(data) ? data : []).filter((estimate) => (
-        ['berline', 'van'].includes(String(estimate.category_name).toLowerCase())
+        ['Berline', 'Van'].includes(
+          getVehicleCategoryPresentation(estimate.category_name)?.backendName
+        )
         && Number.isFinite(estimate.final_price)
       ));
       if (!available.length) {
@@ -327,8 +330,12 @@ const AdsLandingPage = ({ variant = 'paris' }) => {
       }
       setEstimates(available);
       const preferred = Number(form.passengers) > 4
-        ? available.find((estimate) => String(estimate.category_name).toLowerCase() === 'van')
-        : available.find((estimate) => String(estimate.category_name).toLowerCase() === 'berline');
+        ? available.find((estimate) => (
+          getVehicleCategoryPresentation(estimate.category_name)?.backendName === 'Van'
+        ))
+        : available.find((estimate) => (
+          getVehicleCategoryPresentation(estimate.category_name)?.backendName === 'Berline'
+        ));
       setSelectedCategory((preferred || available[0]).category_id);
       document.getElementById('prix-vtc')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     } catch (err) {
@@ -611,7 +618,9 @@ const AdsLandingPage = ({ variant = 'paris' }) => {
                 <div className="mt-4 grid gap-3">
                   {estimates.map((estimate) => {
                     const selected = estimate.category_id === selectedCategory;
-                    const unavailable = estimate.category_name.toLowerCase() === 'berline' && Number(form.passengers) > 4;
+                    const presentation = getVehicleCategoryPresentation(estimate.category_name);
+                    const displayName = presentation?.displayName || estimate.category_name;
+                    const unavailable = presentation?.backendName === 'Berline' && Number(form.passengers) > 4;
                     return (
                       <button
                         key={estimate.category_id}
@@ -623,7 +632,7 @@ const AdsLandingPage = ({ variant = 'paris' }) => {
                         } disabled:cursor-not-allowed disabled:opacity-40`}
                       >
                         <span>
-                          <span className="block font-semibold">{estimate.category_name}</span>
+                          <span className="block font-semibold">{displayName}</span>
                           <span className="text-xs text-[#AFAFAF]">{unavailable ? '7 passagers maximum avec le Van' : estimate.rate_label}</span>
                         </span>
                         <span className="text-2xl font-bold text-[#F3D67A]">{Number(estimate.final_price).toFixed(0)} €</span>

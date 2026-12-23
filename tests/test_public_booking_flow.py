@@ -11,6 +11,37 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 import server
 
 
+class _Cursor:
+    def __init__(self, documents):
+        self.documents = documents
+
+    async def to_list(self, _limit):
+        return list(self.documents)
+
+
+class _VehicleCategories:
+    def __init__(self, documents):
+        self.documents = documents
+        self.updates = []
+
+    async def find_one(self, query, _projection=None):
+        return next(
+            (
+                document
+                for document in self.documents
+                if all(document.get(key) == value for key, value in query.items())
+            ),
+            None,
+        )
+
+    def find(self, query, _projection=None):
+        return _Cursor([
+            document
+            for document in self.documents
+            if all(document.get(key) == value for key, value in query.items())
+        ])
+
+
 def _booking_document(**overrides):
     document = {
         "id": "guest-booking-1",
@@ -74,6 +105,77 @@ def test_guest_booking_accepts_contact_and_transport_details_without_a_landing_k
     assert booking.landing_page is None
     assert booking.flight_number == "AF1234"
     assert booking.luggage_count == 2
+
+
+def test_category_aliases_normalize_internal_names_and_slugs():
+    assert server.normalize_category_name("comfort-classique") == "Berline"
+    assert server.normalize_category_name("confort_classique") == "Berline"
+    assert server.normalize_category_name("comfort-premium") == "Green"
+    assert server.normalize_category_name("prestige") == "Luxe"
+    assert server.normalize_category_name("van") == "Van"
+
+
+def test_public_booking_resolves_legacy_category_without_database_id():
+    legacy_category = {
+        "name": "Comfort Classique",
+        "display_name": "Comfort Classique",
+        "description": "Berline",
+        "price_per_km": 2,
+        "min_fare": 40,
+        "max_passengers": 4,
+        "max_luggage": 2,
+        "is_active": True,
+    }
+    fake_db = SimpleNamespace(vehicle_categories=_VehicleCategories([legacy_category]))
+    booking = server.PublicBookingCreate(
+        client_name="Jean Dupont",
+        client_email="jean@example.com",
+        client_phone="0612345678",
+        pickup_address="Paris",
+        dropoff_address="Aéroport Charles de Gaulle",
+        pickup_lat=48.8405,
+        pickup_lng=2.319,
+        dropoff_lat=49.0097,
+        dropoff_lng=2.5479,
+        pickup_date="20/12/2027",
+        pickup_time="10:30",
+        transfer_type="simple",
+        vehicle_category_id="comfort-classique",
+        distance_km=30,
+        duration_minutes=40,
+        estimated_price=70,
+        flight_number="AF1234",
+        passenger_count=1,
+        adult_count=1,
+        child_count=0,
+        infant_count=0,
+        terms_accepted=True,
+        terms_version="test",
+    )
+    estimate = server.PriceEstimate(
+        category_id="comfort-classique",
+        category_name="Comfort Classique",
+        distance_km=30,
+        duration_minutes=40,
+        base_price=70,
+        final_price=70,
+        min_fare=40,
+        price_per_km=2,
+    )
+
+    with patch.object(server, "db", fake_db), \
+         patch.object(server, "calculate_map_route", AsyncMock(return_value={
+             "routes": [{"distance": 30000, "duration": 2400}],
+         })), \
+         patch.object(server, "calculate_price_estimates", AsyncMock(return_value=[estimate])):
+        document, selected = asyncio.run(server._prepare_public_booking(
+            booking,
+            {"terms_accepted": True, "terms_version": "test", "terms_accepted_at": None},
+        ))
+
+    assert selected.category_id == "comfort-classique"
+    assert document["vehicle_category_id"] == "comfort-classique"
+    assert document["vehicle_category_name"] == "Comfort Classique"
 
 
 def test_guest_can_defer_payment_to_driver_or_invoice():

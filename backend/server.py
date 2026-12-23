@@ -650,14 +650,19 @@ CATEGORY_NAME_ALIASES = {
 }
 
 
-def serialize_vehicle_category(category: dict) -> VehicleCategory:
+def vehicle_category_reference_id(category: dict) -> str:
     normalized_name = str(category.get("name") or "").strip()
     if not normalized_name:
         raise ValueError("Vehicle category name is required")
 
     normalized_slug = unicodedata.normalize("NFKD", normalized_name).encode("ASCII", "ignore").decode("ASCII")
     normalized_slug = re.sub(r"[^a-zA-Z0-9]+", "-", normalized_slug).strip("-").lower()
-    category_id = str(category.get("id") or normalized_slug).strip()
+    return str(category.get("id") or normalized_slug).strip()
+
+
+def serialize_vehicle_category(category: dict) -> VehicleCategory:
+    normalized_name = str(category.get("name") or "").strip()
+    category_id = vehicle_category_reference_id(category)
     if not category_id:
         raise ValueError("Vehicle category id is required")
 
@@ -681,8 +686,68 @@ def normalize_category_name(category_name: Optional[str]) -> Optional[str]:
     if not category_name:
         return None
     normalized = unicodedata.normalize("NFKD", category_name).encode("ASCII", "ignore").decode("ASCII")
-    normalized = normalized.strip().lower()
+    normalized = re.sub(r"[-_]+", " ", normalized).strip().lower()
     return CATEGORY_NAME_ALIASES.get(normalized, category_name)
+
+
+def _vehicle_category_reference_keys(value: Any) -> set[str]:
+    text = str(value or "").strip()
+    if not text:
+        return set()
+
+    readable = re.sub(r"[-_]+", " ", text)
+    keys = set()
+    for candidate in (text, readable):
+        normalized = unicodedata.normalize("NFKD", candidate).encode("ASCII", "ignore").decode("ASCII")
+        normalized = normalized.strip().lower()
+        compact = re.sub(r"[^a-z0-9]+", "", normalized)
+        if compact:
+            keys.add(compact)
+        canonical = normalize_category_name(candidate)
+        if canonical and canonical != candidate:
+            keys.add(re.sub(r"[^a-z0-9]+", "", str(canonical).strip().lower()))
+    return keys
+
+
+async def resolve_vehicle_category_document(
+    category_ref: Optional[str],
+    *,
+    active_only: bool = False,
+) -> Optional[dict]:
+    normalized_ref = str(category_ref or "").strip()
+    if not normalized_ref:
+        return None
+
+    active_filter = {"is_active": True} if active_only else {}
+    category = await db.vehicle_categories.find_one(
+        {"id": normalized_ref, **active_filter},
+        {"_id": 0},
+    )
+    if category:
+        return category
+
+    reference_keys = _vehicle_category_reference_keys(normalized_ref)
+    categories = await db.vehicle_categories.find(
+        active_filter,
+        {"_id": 0},
+    ).to_list(100)
+    for candidate in categories:
+        candidate_id = None
+        try:
+            candidate_id = vehicle_category_reference_id(candidate)
+        except ValueError:
+            continue
+        candidate_keys = set()
+        for value in (
+            candidate.get("id"),
+            candidate.get("name"),
+            candidate.get("display_name"),
+            candidate_id,
+        ):
+            candidate_keys.update(_vehicle_category_reference_keys(value))
+        if reference_keys.intersection(candidate_keys):
+            return candidate
+    return None
 
 
 async def ensure_default_vehicle_categories() -> None:
@@ -749,9 +814,10 @@ async def ensure_default_vehicle_categories() -> None:
     categories = await db.vehicle_categories.find(
         {},
         {
-            "_id": 0,
+            "_id": 1,
             "id": 1,
             "name": 1,
+            "display_name": 1,
             "has_wifi": 1,
             "max_passengers": 1,
             "max_luggage": 1,
@@ -759,13 +825,13 @@ async def ensure_default_vehicle_categories() -> None:
     ).to_list(100)
     updated_categories = 0
     for category in categories:
-        category_name = category.get("name") or ""
-        expected_metadata = DEFAULT_CATEGORY_METADATA.get(category_name)
-        legacy_metadata = LEGACY_CATEGORY_METADATA.get(category_name, {})
-        if not expected_metadata:
-            continue
-
+        category_name = str(category.get("name") or "").strip()
+        canonical_name = normalize_category_name(category_name)
+        expected_metadata = DEFAULT_CATEGORY_METADATA.get(canonical_name, {})
+        legacy_metadata = LEGACY_CATEGORY_METADATA.get(canonical_name, {})
         fields_to_update = {}
+        if category_name and not category.get("id"):
+            fields_to_update["id"] = str(uuid.uuid4())
         for field_name, expected_value in expected_metadata.items():
             current_value = category.get(field_name)
             legacy_value = legacy_metadata.get(field_name)
@@ -774,7 +840,12 @@ async def ensure_default_vehicle_categories() -> None:
                 fields_to_update[field_name] = expected_value
 
         if fields_to_update:
-            await db.vehicle_categories.update_one({"id": category["id"]}, {"$set": fields_to_update})
+            category_filter = (
+                {"_id": category["_id"]}
+                if category.get("_id") is not None
+                else {"id": category.get("id")} if category.get("id") else {"name": category_name}
+            )
+            await db.vehicle_categories.update_one(category_filter, {"$set": fields_to_update})
             updated_categories += 1
 
     if updated_categories:
@@ -5285,28 +5356,11 @@ def _build_guest_booking_doc(
 
 
 async def resolve_vehicle_category_name(category_ref: Optional[str]) -> Optional[str]:
-    if category_ref is None:
-        return None
-
-    normalized_ref = str(category_ref).strip()
-    if not normalized_ref:
-        return None
-
-    category = await db.vehicle_categories.find_one({"id": normalized_ref})
+    category = await resolve_vehicle_category_document(category_ref)
     if category and category.get("name"):
         return category["name"]
-
-    category = await db.vehicle_categories.find_one({"name": normalized_ref})
-    if category and category.get("name"):
-        return category["name"]
-
-    category = await db.vehicle_categories.find_one(
-        {"name": {"$regex": f"^{re.escape(normalized_ref)}$", "$options": "i"}}
-    )
-    if category and category.get("name"):
-        return category["name"]
-
-    return normalized_ref
+    normalized_ref = str(category_ref or "").strip()
+    return normalized_ref or None
 
 
 async def _resolve_client_booking_price(booking: BookingCreate) -> float:
@@ -5512,15 +5566,29 @@ async def _prepare_public_booking(
         disposition_hours=booking.disposition_hours,
         landing_page=booking.landing_page,
     )
-    selected = next((item for item in estimates if item.category_id == booking.vehicle_category_id), None)
-    if selected is None:
-        raise HTTPException(status_code=422, detail="La gamme de véhicule sélectionnée n'est plus disponible.")
-
-    category = await db.vehicle_categories.find_one(
-        {"id": booking.vehicle_category_id, "is_active": True}, {"_id": 0}
+    category = await resolve_vehicle_category_document(
+        booking.vehicle_category_id,
+        active_only=True,
     )
     if not category:
         raise HTTPException(status_code=422, detail="La gamme de véhicule sélectionnée n'est plus disponible.")
+    serialized_category = serialize_vehicle_category(category)
+    category_keys = _vehicle_category_reference_keys(category.get("name"))
+    category_keys.update(_vehicle_category_reference_keys(category.get("display_name")))
+    selected = next(
+        (
+            item
+            for item in estimates
+            if (
+                item.category_id == serialized_category.id
+                or _vehicle_category_reference_keys(item.category_name).intersection(category_keys)
+            )
+        ),
+        None,
+    )
+    if selected is None:
+        raise HTTPException(status_code=422, detail="La gamme de véhicule sélectionnée n'est plus disponible.")
+
     max_passengers = category.get("max_passengers")
     if max_passengers and booking.passenger_count > int(max_passengers):
         raise HTTPException(
@@ -5536,9 +5604,10 @@ async def _prepare_public_booking(
 
     booking.distance_km = distance_km
     booking.duration_minutes = duration_minutes
+    booking.vehicle_category_id = serialized_category.id
     booking_doc = _build_guest_booking_doc(
         booking,
-        selected.category_name,
+        category.get("name"),
         selected.final_price,
         terms_consent,
     )
@@ -6806,9 +6875,13 @@ async def create_admin_booking(booking: AdminBookingCreate, request: Request):
 
     vehicle_category_name = None
     if booking.vehicle_category_id:
-        category = await db.vehicle_categories.find_one({"id": booking.vehicle_category_id})
+        category = await resolve_vehicle_category_document(
+            booking.vehicle_category_id,
+            active_only=True,
+        )
         if category:
             vehicle_category_name = category["name"]
+            booking.vehicle_category_id = vehicle_category_reference_id(category)
 
     payment_mode = booking.payment_mode or "deferred"
     payment_method = normalize_payment_method_code(booking.payment_method)
