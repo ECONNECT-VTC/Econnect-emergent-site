@@ -704,6 +704,22 @@ def normalize_category_name(category_name: Optional[str]) -> Optional[str]:
     return CATEGORY_NAME_ALIASES.get(normalized, category_name)
 
 
+def synchronize_vehicle_category_prices(categories: List[dict]) -> None:
+    prestige = next(
+        (category for category in categories if normalize_category_name(category.get("name")) == "Luxe"),
+        None,
+    )
+    prestige_suv = next(
+        (category for category in categories if normalize_category_name(category.get("name")) == "Berline"),
+        None,
+    )
+    if not prestige or not prestige_suv:
+        return
+    for field in ("price_per_km", "min_fare"):
+        if prestige.get(field) is not None:
+            prestige_suv[field] = prestige[field]
+
+
 def _vehicle_category_reference_keys(value: Any) -> set[str]:
     text = str(value or "").strip()
     if not text:
@@ -7994,6 +8010,7 @@ async def get_vehicle_categories():
     """Get all active vehicle categories (public endpoint)"""
     await ensure_default_vehicle_categories()
     categories = await db.vehicle_categories.find({"is_active": True}, {"_id": 0}).sort("order", 1).to_list(100)
+    synchronize_vehicle_category_prices(categories)
     serialized_categories = []
     for category in categories:
         try:
@@ -8020,6 +8037,7 @@ async def get_all_vehicle_categories(request: Request):
     await require_admin(request)
     await ensure_default_vehicle_categories()
     categories = await db.vehicle_categories.find({}, {"_id": 0}).sort("order", 1).to_list(100)
+    synchronize_vehicle_category_prices(categories)
     serialized_categories = []
     for category in categories:
         try:
@@ -8075,8 +8093,23 @@ async def update_vehicle_category(category_id: str, category: VehicleCategoryUpd
     ]
     if invalid_null_fields:
         raise HTTPException(422, "Les champs obligatoires ne peuvent pas être vidés.")
+    price_fields = {key: value for key, value in update_data.items() if key in {"price_per_km", "min_fare"}}
+    target_name = normalize_category_name(existing.get("name"))
+    if target_name == "Berline" and price_fields:
+        prestige = await db.vehicle_categories.find_one({"name": "Luxe"})
+        if prestige:
+            update_data.update({
+                key: prestige[key]
+                for key in price_fields
+                if prestige.get(key) is not None
+            })
     if update_data:
         await db.vehicle_categories.update_one({"id": category_id}, {"$set": update_data})
+        if target_name == "Luxe" and price_fields:
+            await db.vehicle_categories.update_many(
+                {"name": "Berline"},
+                {"$set": price_fields},
+            )
         if "image_url" in update_data and existing.get("image_url") != update_data["image_url"]:
             await delete_unreferenced_vehicle_image(existing.get("image_url"))
 
@@ -8319,6 +8352,7 @@ async def get_landing_page_pricing(page_key: str) -> dict:
         expected_keys = {"Green", "Luxe", "Berline", "Van"}
         if len(page["fleet_cards"]) != 4 or {card["key"] for card in page["fleet_cards"]} != expected_keys:
             page["fleet_cards"] = copy.deepcopy(default["fleet_cards"])
+        synchronize_luxe_fleet_card_prices(page)
         return page
     return render_landing_page_fares(page, await get_fixed_transfer_fares())
 
@@ -8348,9 +8382,7 @@ async def update_landing_page_pricing(page_key: str, payload: LandingPagePricing
         or {card["key"] for card in document["fleet_cards"]} != {"Green", "Luxe", "Berline", "Van"}
     ):
         raise HTTPException(422, "Les quatre gammes Luxe doivent être renseignées.")
-    if page_key == "luxe":
-        fleet_cards = {card["key"]: card for card in document["fleet_cards"]}
-        fleet_cards["Berline"]["price"] = fleet_cards["Luxe"]["price"]
+    synchronize_luxe_fleet_card_prices(document)
     await db.landing_page_pricing.update_one(
         {"key": page_key},
         {"$set": document},
@@ -8789,6 +8821,16 @@ def synchronize_prestige_landing_estimates(
     prestige_suv.disposition_hours = prestige.disposition_hours
     prestige_suv.rate_label = prestige.rate_label
     return estimates
+
+
+def synchronize_luxe_fleet_card_prices(page: dict) -> dict:
+    if page.get("key") != "luxe":
+        return page
+    cards = page.get("fleet_cards") or []
+    by_key = {card.get("key"): card for card in cards}
+    if by_key.get("Luxe") and by_key.get("Berline"):
+        by_key["Berline"]["price"] = by_key["Luxe"]["price"]
+    return page
 
 
 async def get_landing_fixed_fares(page_key: str) -> dict:

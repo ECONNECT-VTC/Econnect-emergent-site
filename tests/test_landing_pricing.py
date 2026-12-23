@@ -86,6 +86,18 @@ def test_luxe_landing_does_not_replace_other_landing_defaults():
     }
 
 
+def test_luxe_fleet_suv_uses_prestige_price_when_read_or_saved():
+    page = copy.deepcopy(LANDING_PAGE_DEFAULTS["luxe"])
+    fleet_cards = {card["key"]: card for card in page["fleet_cards"]}
+    fleet_cards["Luxe"]["price"] = "À partir de 312,50 €"
+    fleet_cards["Berline"]["price"] = "À partir de 90 €"
+
+    synchronized = server.synchronize_luxe_fleet_card_prices(page)
+
+    cards = {card["key"]: card for card in synchronized["fleet_cards"]}
+    assert cards["Berline"]["price"] == "À partir de 312,50 €"
+
+
 def test_landing_van_price_accepts_the_admin_luggage_capacity_label():
     page = copy.deepcopy(LANDING_PAGE_DEFAULTS["luxe"])
     for card in page["price_cards"]:

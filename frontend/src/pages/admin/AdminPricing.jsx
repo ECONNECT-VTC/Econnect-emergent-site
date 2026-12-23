@@ -244,12 +244,19 @@ const AdminPricing = () => {
   };
 
   const updateLandingFleetCard = (index, field, value) => {
-    setLandingDraft((current) => ({
-      ...current,
-      fleet_cards: current.fleet_cards.map((card, cardIndex) => (
+    setLandingDraft((current) => {
+      const nextCards = current.fleet_cards.map((card, cardIndex) => (
         cardIndex === index ? { ...card, [field]: value } : card
-      )),
-    }));
+      ));
+      if (field === 'price') {
+        const prestige = nextCards.find((card) => card.key === 'Luxe');
+        const prestigeSuv = nextCards.find((card) => card.key === 'Berline');
+        if (prestige && prestigeSuv) {
+          prestigeSuv.price = prestige.price;
+        }
+      }
+      return { ...current, fleet_cards: nextCards };
+    });
   };
 
   const saveLandingPage = async () => {
@@ -793,9 +800,13 @@ const AdminPricing = () => {
                             <Label>Prix d’accroche</Label>
                             <Input
                               value={card.price}
+                              disabled={card.key === 'Berline'}
                               onChange={(event) => updateLandingFleetCard(index, 'price', event.target.value)}
                               className="mt-1 bg-[#1E1E1E] border-white/10"
                             />
+                            {card.key === 'Berline' && (
+                              <p className="mt-1 text-xs text-[#A1A1AA]">Lié au prix de Prestige.</p>
+                            )}
                           </div>
                         </div>
                       </div>
