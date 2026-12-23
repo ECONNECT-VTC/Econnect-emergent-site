@@ -37,6 +37,11 @@ describe('InteractiveMap', () => {
     Marker.mockImplementation(({ children }) => createElement('div', null, children));
     delete process.env.REACT_APP_CARTO_API_KEY;
     delete window.__ECONNECT_CONFIG__;
+    window.matchMedia = jest.fn().mockReturnValue({
+      matches: false,
+      addEventListener: jest.fn(),
+      removeEventListener: jest.fn(),
+    });
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -146,5 +151,31 @@ describe('InteractiveMap', () => {
     await act(async () => TileLayer.mock.calls[0][0].eventHandlers.tileerror());
     expect(container.querySelector('[role="alert"]').textContent).toContain('fond de carte est indisponible');
     expect(container.querySelector('button')).not.toBeNull();
+  });
+
+  it('leaves page scrolling available on touch devices until the map is activated', async () => {
+    window.matchMedia = jest.fn().mockReturnValue({
+      matches: true,
+      addEventListener: jest.fn(),
+      removeEventListener: jest.fn(),
+    });
+    const onSelectPosition = jest.fn();
+    await act(async () => root.render(<InteractiveMap onSelectPosition={onSelectPosition} />));
+
+    expect(MapContainer.mock.calls[0][0].dragging).toBe(false);
+    expect(MapContainer.mock.calls[0][0].touchZoom).toBe(false);
+    expect(useMapEvents.mock.calls[0][0].click).toBeDefined();
+    useMapEvents.mock.calls[0][0].click({ latlng: { lat: 48.9, lng: 2.4 } });
+    expect(onSelectPosition).not.toHaveBeenCalled();
+
+    await act(async () => {
+      [...container.querySelectorAll('button')]
+        .find((button) => button.textContent.includes('Activer la carte'))
+        .click();
+    });
+    const latestMapProps = MapContainer.mock.calls.at(-1)[0];
+    expect(latestMapProps.dragging).toBe(true);
+    expect(latestMapProps.touchZoom).toBe(true);
+    expect(container.textContent).toContain('Finir sur la carte');
   });
 });

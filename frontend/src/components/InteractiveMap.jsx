@@ -40,10 +40,28 @@ const InteractiveMap = ({
   loading = false, error = '', editable = true, pickupReadOnly = false,
 }) => {
   const [tileError, setTileError] = useState(false);
+  const [coarsePointer, setCoarsePointer] = useState(() => (
+    typeof window !== 'undefined'
+    && typeof window.matchMedia === 'function'
+    && window.matchMedia('(pointer: coarse)').matches
+  ));
+  const [mobileMapActive, setMobileMapActive] = useState(false);
   // CARTO serves "API KEY REQUIRED" tiles without a key, so tiles are only requested with one.
   const cartoApiKey = getCartoApiKey();
   // Paris center coordinates
   const parisPosition = [48.8566, 2.3522];
+  const mapInteractionEnabled = !coarsePointer || mobileMapActive;
+
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return undefined;
+    const query = window.matchMedia('(pointer: coarse)');
+    const updatePointer = (event) => {
+      setCoarsePointer(event.matches);
+      if (!event.matches) setMobileMapActive(false);
+    };
+    query.addEventListener?.('change', updatePointer);
+    return () => query.removeEventListener?.('change', updatePointer);
+  }, []);
 
   return (
     <div className="w-full h-full flex flex-col rounded-2xl overflow-hidden border border-[#D4AF37]/30 bg-[#0A0A0A]" data-testid="interactive-map">
@@ -68,6 +86,10 @@ const InteractiveMap = ({
           zoom={11}
           style={{ height: '100%', width: '100%', position: 'absolute', background: '#F2EFE9' }}
           zoomControl={true}
+          dragging={mapInteractionEnabled}
+          touchZoom={mapInteractionEnabled}
+          doubleClickZoom={mapInteractionEnabled}
+          scrollWheelZoom={mapInteractionEnabled}
         >
           <TileLayer
             eventHandlers={{ tileerror: () => setTileError(true), tileload: () => setTileError(false) }}
@@ -78,7 +100,12 @@ const InteractiveMap = ({
               ? `${CARTO_TILES_URL}?key=${encodeURIComponent(cartoApiKey)}`
               : OPENSTREETMAP_TILES_URL}
           />
-          <MapInteraction pickup={pickup} dropoff={dropoff} route={route} onSelectPosition={editable ? onSelectPosition : undefined} />
+          <MapInteraction
+            pickup={pickup}
+            dropoff={dropoff}
+            route={route}
+            onSelectPosition={editable && mapInteractionEnabled ? onSelectPosition : undefined}
+          />
           {[[pickup, pickupIcon, 'Départ'], [dropoff, dropoffIcon, 'Arrivée']].map(([address, icon, label]) => address && (
             <Marker key={label} position={address.position} icon={icon}>
               <Popup><strong>{label}</strong><br />{address.label}</Popup>
@@ -86,6 +113,24 @@ const InteractiveMap = ({
           ))}
           {route && <Polyline positions={route.positions} pathOptions={{ color: '#D4AF37', weight: 5, opacity: 0.9 }} />}
         </MapContainer>
+        {coarsePointer && !mobileMapActive && (
+          <button
+            type="button"
+            onClick={() => setMobileMapActive(true)}
+            className="absolute inset-x-5 bottom-5 z-[500] rounded-full border border-[#D4AF37]/60 bg-[#0A0A0A]/90 px-4 py-3 text-sm font-semibold text-[#F3D67A] shadow-xl backdrop-blur"
+          >
+            Activer la carte
+          </button>
+        )}
+        {coarsePointer && mobileMapActive && (
+          <button
+            type="button"
+            onClick={() => setMobileMapActive(false)}
+            className="absolute right-3 top-3 z-[500] rounded-full border border-white/20 bg-[#0A0A0A]/85 px-3 py-2 text-xs font-semibold text-white shadow-lg backdrop-blur"
+          >
+            Finir sur la carte
+          </button>
+        )}
       </div>
       <div className="p-4 text-sm text-[#F3D67A]" aria-live="polite">
         {tileError && <p role="alert" className="mb-2 text-amber-300">Le fond de carte est indisponible. La recherche d’adresses reste utilisable.</p>}
