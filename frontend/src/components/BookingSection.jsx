@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
-import { MapPin, Calendar, Clock, ArrowLeft, ArrowRight, CarSimple, Timer, Users, Briefcase } from '@phosphor-icons/react';
+import { MapPin, Calendar, ArrowLeft, ArrowRight, CarSimple, Timer, Users, Briefcase } from '@phosphor-icons/react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -13,14 +13,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from '@/components/ui/popover';
-import { Calendar as CalendarComponent } from '@/components/ui/calendar';
 import { format } from 'date-fns';
 import { fr } from 'date-fns/locale';
+import { BookingDatePicker, BookingTimePicker } from './BookingDateTimePicker';
 import InteractiveMap from './InteractiveMap';
 import AddressAutocomplete from './AddressAutocomplete';
 import useBookingRoute from '@/hooks/useBookingRoute';
@@ -65,11 +60,6 @@ const VEHICLE_CATEGORIES = VEHICLE_CATEGORY_CONFIG.map((category) => ({
 
 const BOOKING_PANEL_MIN_HEIGHT_CLASSES = 'min-h-[43.75rem] sm:min-h-[50rem] lg:min-h-[42.5rem]';
 const VEHICLE_CARD_IMAGE_BG_CLASS = 'bg-[#141414]';
-const startOfToday = () => {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  return today;
-};
 const isAirportAddress = (address) => getAddressTransportKind(address) === 'airport';
 const isStationAddress = (address) => getAddressTransportKind(address) === 'station';
 
@@ -83,7 +73,6 @@ const BookingSection = () => {
   const refreshConsentAfterError = consent.refreshAfterError;
   const [step, setStep] = useState(1);
   const [date, setDate] = useState();
-  const [datePickerOpen, setDatePickerOpen] = useState(false);
   const [pickup, setPickup] = useState('');
   const [dropoff, setDropoff] = useState('');
   const [time, setTime] = useState('');
@@ -251,14 +240,6 @@ const BookingSection = () => {
     return 'Tarif indisponible';
   }, [dispositionPrices, loadingDispositionPrices]);
 
-  const timeSlots = [];
-  for (let h = 0; h < 24; h++) {
-    for (let m = 0; m < 60; m += 30) {
-      const hour = h.toString().padStart(2, '0');
-      const minute = m.toString().padStart(2, '0');
-      timeSlots.push(`${hour}:${minute}`);
-    }
-  }
 
   const canProceedToStep2 = date && time && pickup && dropoff && transferType &&
     bookingRoute.geocoded && !bookingRoute.loading &&
@@ -364,7 +345,7 @@ const BookingSection = () => {
 
         return {
           ...category,
-          name: getVehicleCategoryDisplayName(adminCategory) || category.name,
+          name: getVehicleCategoryDisplayName({ ...adminCategory, name: category.id }) || category.name,
           passengers: Number(adminCategory.max_passengers) || category.passengers,
           luggage: Number.isFinite(Number(adminCategory.max_luggage))
             ? Number(adminCategory.max_luggage)
@@ -675,56 +656,27 @@ const BookingSection = () => {
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                       <div className="space-y-2">
                         <Label htmlFor="date" className="text-[#A1A1AA] text-sm">{t('datePriseEnCharge')}</Label>
-                        <Popover open={datePickerOpen} onOpenChange={setDatePickerOpen}>
-                          <PopoverTrigger asChild>
-                            <Button
-                              variant="outline"
-                              className="w-full justify-start text-left font-normal bg-[#1E1E1E] border-white/10 hover:bg-[#252525] hover:border-[#D4AF37]/50"
-                              data-testid="date-picker-trigger"
-                            >
-                              <Calendar size={18} className="mr-2 text-[#D4AF37]" />
-                              {date ? format(date, 'dd/MM/yyyy', { locale: fr }) : t('choisirUneDate')}
-                            </Button>
-                          </PopoverTrigger>
-                          <PopoverContent className="w-auto p-0 bg-[#1E1E1E] border-white/10" align="start">
-                            <CalendarComponent
-                              mode="single"
-                              selected={date}
-                              onSelect={(value) => {
-                                setDate(value);
-                                if (value) setDatePickerOpen(false);
-                                if (value && time) trackDateSelected();
-                              }}
-                              disabled={{ before: startOfToday() }}
-                              initialFocus
-                              className="bg-[#1E1E1E]"
-                              data-testid="calendar"
-                            />
-                          </PopoverContent>
-                        </Popover>
+                        <BookingDatePicker
+                          value={date}
+                          onChange={(value) => {
+                            setDate(value);
+                            if (value && time) trackDateSelected();
+                          }}
+                          placeholder={t('choisirUneDate')}
+                          testId="date-picker-trigger"
+                        />
                       </div>
 
                       <div className="space-y-2">
                         <Label htmlFor="time" className="text-[#A1A1AA] text-sm">{t('heurePriseEnCharge')}</Label>
-                        <Select
+                        <BookingTimePicker
                           value={time}
-                          onValueChange={(value) => {
+                          onChange={(value) => {
                             setTime(value);
                             if (date && value) trackDateSelected();
                           }}
-                        >
-                          <SelectTrigger className="bg-[#1E1E1E] border-white/10 hover:border-[#D4AF37]/50" data-testid="time-select">
-                            <Clock size={18} className="mr-2 text-[#D4AF37]" />
-                            <SelectValue placeholder={t('choisirUneHeure')} />
-                          </SelectTrigger>
-                          <SelectContent className="bg-[#1E1E1E] border-white/10 max-h-60">
-                            {timeSlots.map((slot) => (
-                              <SelectItem key={slot} value={slot} className="hover:bg-[#D4AF37]/10">
-                                {slot}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
+                          testId="time-select"
+                        />
                       </div>
                     </div>
 
@@ -957,7 +909,11 @@ const BookingSection = () => {
                               <img
                                 src={cat.image}
                                 alt={cat.name}
-                                className="absolute inset-0 h-full w-full object-cover object-center transition-transform duration-500 hover:scale-105"
+                                className={`absolute inset-0 h-full w-full object-center transition-transform duration-500 ${
+                                  cat.image === '/photo/lexus_es.webp'
+                                    ? 'object-contain scale-[0.88] hover:scale-[0.92]'
+                                    : 'object-cover hover:scale-105'
+                                }`}
                               />
                               <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#141414]/60 via-[#141414]/10 to-transparent" />
                             </div>

@@ -115,7 +115,7 @@ describe('NewBooking form rendering', () => {
     jest.useRealTimers();
   });
 
-  it('renders vehicle categories with commercial labels and no past-date restriction', async () => {
+  it('renders the four commercial vehicle labels and blocks past dates', async () => {
     await act(async () => {
       root.render(<NewBooking />);
     });
@@ -140,7 +140,7 @@ describe('NewBooking form rendering', () => {
     fields.slice(1).forEach((field, index) => {
       expect(fields[index].compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
-    expect(lastCalendarProps?.disabled).toBeUndefined();
+    expect(lastCalendarProps?.disabled?.before).toBeInstanceOf(Date);
   });
 
   it('uses route distance for disposition and supports bank/cash payment modes', async () => {
@@ -157,7 +157,9 @@ describe('NewBooking form rendering', () => {
     await act(async () => root.render(<NewBooking />));
     await act(async () => {
       lastCalendarProps.onSelect(new Date('2026-11-10'));
-      container.querySelector('[data-value="10:30"]').click();
+      const timePicker = container.querySelector('[data-testid="time-select"]');
+      timePicker.querySelector('[data-value="10"]').click();
+      timePicker.querySelector('[data-value="30"]').click();
       container.querySelector('[data-value="disposition"]').click();
       mockMapProps.onSelectPosition(pickup.position);
       mockMapProps.onSelectPosition(dropoff.position);
@@ -203,7 +205,9 @@ describe('NewBooking form rendering', () => {
     await act(async () => root.render(<NewBooking />));
     await act(async () => {
       lastCalendarProps.onSelect(new Date('2026-11-10'));
-      container.querySelector('[data-value="10:30"]').click();
+      const timePicker = container.querySelector('[data-testid="time-select"]');
+      timePicker.querySelector('[data-value="10"]').click();
+      timePicker.querySelector('[data-value="30"]').click();
       container.querySelector('[data-value="simple"]').click();
     });
     await act(async () => mockMapProps.onSelectPosition(pickup.position));
@@ -253,7 +257,9 @@ describe('NewBooking form rendering', () => {
     await act(async () => root.render(<NewBooking />));
     await act(async () => {
       lastCalendarProps.onSelect(new Date('2026-11-10'));
-      container.querySelector('[data-value="10:30"]').click();
+      const timePicker = container.querySelector('[data-testid="time-select"]');
+      timePicker.querySelector('[data-value="10"]').click();
+      timePicker.querySelector('[data-value="30"]').click();
       container.querySelector('[data-value="simple"]').click();
       container.querySelector('[data-testid="vehicle-berline-id"]').click();
       for (const name of ['pickup', 'dropoff']) {

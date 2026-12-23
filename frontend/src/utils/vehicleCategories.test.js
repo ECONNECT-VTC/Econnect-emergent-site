@@ -27,14 +27,15 @@ describe('vehicleCategories utils', () => {
     expect(getCategoryDisplayName('Berline')).toBe('Comfort Classique');
     expect(CATEGORY_DISPLAY_NAMES.Green).toBe('Comfort Premium');
     expect(getCategoryDisplayName('Luxe')).toBe('Prestige');
+    expect(getCategoryDisplayName('Van')).toBe('Van');
     expect(getCategoryDisplayName('Unknown')).toBe('Unknown');
   });
 
-  it('prefers an admin-configured display name for a category', () => {
+  it('keeps the canonical public display name even when the admin saved a legacy label', () => {
     expect(getVehicleCategoryDisplayName({
       name: 'Berline',
       display_name: 'Comfort Business',
-    })).toBe('Comfort Business');
+    })).toBe('Comfort Classique');
   });
 
   it('keeps disposition categories ordered consistently with the client frontend', () => {
@@ -160,11 +161,12 @@ describe('vehicleCategories utils', () => {
   });
 
   it('returns the public image urls for known admin/public categories', () => {
-    expect(getVehicleCategoryImageUrl('Berline')).toBe('/photo/classe_c.png');
+    expect(getVehicleCategoryImageUrl('Berline')).toBe('/photo/lexus_es.webp');
     expect(getVehicleCategoryImageUrl(
       'Berline',
       'https://images.unsplash.com/photo-1555215695-3004980ad54e?w=400'
-    )).toBe('/photo/classe_c.png');
+    )).toBe('/photo/lexus_es.webp');
+    expect(getVehicleCategoryImageUrl('Green')).toBe('/photo/classe_c.png');
     expect(getVehicleCategoryImageUrl('Luxe', 'https://cdn.example.test/luxe.png')).toBe('/photo/Range_rover.png');
     expect(getVehicleCategoryImageUrl(
       'Luxe',

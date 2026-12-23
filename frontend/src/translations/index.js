@@ -10,8 +10,8 @@ const translations = {
     connexion: 'Anmelden',
     sinscrire: 'Registrieren',
     // Gamme items
-    comfortClassique: 'Classic Komfort',
-    comfortPremium: 'Premium Komfort',
+    comfortClassique: 'Comfort Classique',
+    comfortPremium: 'Comfort Premium',
     prestige: 'Prestige',
     van: 'Van',
     // Hero
@@ -114,7 +114,7 @@ const translations = {
     connexion: 'Accedi',
     sinscrire: 'Registrati',
     // Gamme items
-    comfortClassique: 'Comfort Classico',
+    comfortClassique: 'Comfort Classique',
     comfortPremium: 'Comfort Premium',
     prestige: 'Prestige',
     van: 'Van',
@@ -218,9 +218,9 @@ const translations = {
     connexion: 'Entrar',
     sinscrire: 'Registrar',
     // Gamme items
-    comfortClassique: 'Conforto Clássico',
-    comfortPremium: 'Conforto Premium',
-    prestige: 'Prestígio',
+    comfortClassique: 'Comfort Classique',
+    comfortPremium: 'Comfort Premium',
+    prestige: 'Prestige',
     van: 'Van',
     // Hero
     serviceVtcPremium: 'Serviço VTC Premium',
@@ -322,8 +322,8 @@ const translations = {
     connexion: 'Inloggen',
     sinscrire: 'Registreren',
     // Gamme items
-    comfortClassique: 'Klassiek Comfort',
-    comfortPremium: 'Premium Comfort',
+    comfortClassique: 'Comfort Classique',
+    comfortPremium: 'Comfort Premium',
     prestige: 'Prestige',
     van: 'Van',
     // Hero
@@ -426,10 +426,10 @@ const translations = {
     connexion: 'Войти',
     sinscrire: 'Зарегистрироваться',
     // Gamme items
-    comfortClassique: 'Классический комфорт',
-    comfortPremium: 'Премиум комфорт',
-    prestige: 'Престиж',
-    van: 'Ван',
+    comfortClassique: 'Comfort Classique',
+    comfortPremium: 'Comfort Premium',
+    prestige: 'Prestige',
+    van: 'Van',
     // Hero
     serviceVtcPremium: 'Премиум VTC сервис',
     heroTitle1: 'Больше чем поездка,',
@@ -530,9 +530,9 @@ const translations = {
     connexion: 'Zaloguj się',
     sinscrire: 'Zarejestruj się',
     // Gamme items
-    comfortClassique: 'Komfort Klasyczny',
-    comfortPremium: 'Komfort Premium',
-    prestige: 'Prestiż',
+    comfortClassique: 'Comfort Classique',
+    comfortPremium: 'Comfort Premium',
+    prestige: 'Prestige',
     van: 'Van',
     // Hero
     serviceVtcPremium: 'Usługa VTC Premium',
@@ -634,10 +634,10 @@ const translations = {
     connexion: 'ログイン',
     sinscrire: '登録する',
     // Gamme items
-    comfortClassique: 'クラシックコンフォート',
-    comfortPremium: 'プレミアムコンフォート',
-    prestige: 'プレステージ',
-    van: 'バン',
+    comfortClassique: 'Comfort Classique',
+    comfortPremium: 'Comfort Premium',
+    prestige: 'Prestige',
+    van: 'Van',
     // Hero
     serviceVtcPremium: 'プレミアムVTCサービス',
     heroTitle1: '単なる移動以上の、',
@@ -738,10 +738,10 @@ const translations = {
     connexion: '로그인',
     sinscrire: '회원가입',
     // Gamme items
-    comfortClassique: '클래식 컴포트',
-    comfortPremium: '프리미엄 컴포트',
-    prestige: '프레스티지',
-    van: '밴',
+    comfortClassique: 'Comfort Classique',
+    comfortPremium: 'Comfort Premium',
+    prestige: 'Prestige',
+    van: 'Van',
     // Hero
     serviceVtcPremium: '프리미엄 VTC 서비스',
     heroTitle1: '단순한 이동이 아닌,',
@@ -842,10 +842,10 @@ const translations = {
     connexion: '登录',
     sinscrire: '注册',
     // Gamme items
-    comfortClassique: '经典舒适',
-    comfortPremium: '高级舒适',
-    prestige: '豪华',
-    van: '商务车',
+    comfortClassique: 'Comfort Classique',
+    comfortPremium: 'Comfort Premium',
+    prestige: 'Prestige',
+    van: 'Van',
     // Hero
     serviceVtcPremium: '高级VTC服务',
     heroTitle1: '不仅仅是一次出行，',
@@ -946,10 +946,10 @@ const translations = {
     connexion: 'تسجيل الدخول',
     sinscrire: 'إنشاء حساب',
     // Gamme items
-    comfortClassique: 'الراحة الكلاسيكية',
-    comfortPremium: 'الراحة المميزة',
-    prestige: 'البريستيج',
-    van: 'فان',
+    comfortClassique: 'Comfort Classique',
+    comfortPremium: 'Comfort Premium',
+    prestige: 'Prestige',
+    van: 'Van',
     // Hero
     serviceVtcPremium: 'خدمة VTC المميزة',
     heroTitle1: 'أكثر من مجرد رحلة،',
@@ -1164,8 +1164,8 @@ const translations = {
     connexion: 'Login',
     sinscrire: 'Sign up',
     // Gamme items
-    comfortClassique: 'Classic Comfort',
-    comfortPremium: 'Premium Comfort',
+    comfortClassique: 'Comfort Classique',
+    comfortPremium: 'Comfort Premium',
     prestige: 'Prestige',
     van: 'Van',
     // Hero
@@ -1277,9 +1277,9 @@ const translations = {
     connexion: 'Iniciar sesión',
     sinscrire: 'Registrarse',
     // Gamme items
-    comfortClassique: 'Comfort Clásico',
+    comfortClassique: 'Comfort Classique',
     comfortPremium: 'Comfort Premium',
-    prestige: 'Prestigio',
+    prestige: 'Prestige',
     van: 'Van',
     // Hero
     serviceVtcPremium: 'Servicio VTC Premium',

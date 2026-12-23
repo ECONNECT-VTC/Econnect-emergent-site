@@ -25,7 +25,7 @@ const fleet = [
     details: '3 passagers · 3 bagages',
     description: 'Berline élégante, silence, 100 % électrique pour l’EQS.',
     price: 'À partir de 203,20 €',
-    image: '/photo/classe_c.png',
+    image: '/photo/lexus_es.webp',
   },
   {
     backendName: 'Luxe',

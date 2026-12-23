@@ -5600,7 +5600,14 @@ async def create_booking_checkout(booking: BookingCheckoutCreate, request: Reque
             {"id": booking_doc["id"]},
             {"$set": {"payment_status": "failed"}}
         )
-        raise HTTPException(status_code=502, detail=f"Impossible de créer la session Stripe: {exc}")
+        logger.error(
+            "Failed to create client Stripe checkout for %s (%s, code=%s): %s",
+            booking_doc["id"],
+            type(exc).__name__,
+            getattr(exc, "code", None),
+            exc,
+        )
+        raise HTTPException(status_code=502, detail=stripe_checkout_error_detail(exc))
 
     await db.bookings.update_one(
         {"id": booking_doc["id"]},
@@ -6083,7 +6090,14 @@ async def resume_booking_checkout(
             idempotency_key=f"booking-resume-{booking_id}-{existing_session_id or 'initial'}",
         )
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"Impossible de créer la session Stripe: {exc}")
+        logger.error(
+            "Failed to resume Stripe checkout for %s (%s, code=%s): %s",
+            booking_id,
+            type(exc).__name__,
+            getattr(exc, "code", None),
+            exc,
+        )
+        raise HTTPException(status_code=502, detail=stripe_checkout_error_detail(exc))
 
     session_id = _stripe_value(session, "id")
     checkout_url = _stripe_value(session, "url")

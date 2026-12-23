@@ -2,21 +2,18 @@ import { useCallback, useEffect, useState } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
 import axios from 'axios';
 import { Button } from '@/components/ui/button';
-import { Calendar as CalendarComponent } from '@/components/ui/calendar';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { format } from 'date-fns';
 import { fr } from 'date-fns/locale';
-import { ArrowRight, Calendar, Car, CircleNotch, Clock, CurrencyEur, MapPin } from '@phosphor-icons/react';
+import { ArrowRight, Car, CircleNotch, CurrencyEur, MapPin } from '@phosphor-icons/react';
 import API_URL from '@/config';
 import VehicleFeatureBadges from '@/components/VehicleFeatureBadges';
 import {
   findPriceEstimateForCategory,
   getCategoryDisplayName,
-  getVehicleCategoryDisplayName,
   getVehicleCategoryImageUrl,
   getVehicleCategoryPresentation,
 } from '@/utils/vehicleCategories';
@@ -31,6 +28,7 @@ import InteractiveMap from '@/components/InteractiveMap';
 import useBookingRoute from '@/hooks/useBookingRoute';
 import useBookingTerms from '@/hooks/useBookingTerms';
 import BookingTermsAcceptance from '@/components/BookingTermsAcceptance';
+import { BookingDatePicker, BookingTimePicker } from '@/components/BookingDateTimePicker';
 import { bookingCoordinates } from '@/utils/bookingMap';
 import PassengerDetails, { normalizePassengerCount, passengerDetailsError } from '@/components/PassengerDetails';
 import {
@@ -189,12 +187,6 @@ const NewBooking = () => {
     }
   }, [distance, dispositionHours, duration, estimatePrice, transferType]);
 
-  const timeSlots = Array.from({ length: 48 }, (_, i) => {
-    const hours = String(Math.floor(i / 2)).padStart(2, '0');
-    const minutes = i % 2 === 0 ? '00' : '30';
-    return `${hours}:${minutes}`;
-  });
-
   const getSelectedPrice = () => {
     if (!selectedCategory) return null;
     const category = categories.find((entry) => entry.id === selectedCategory);
@@ -236,7 +228,7 @@ const NewBooking = () => {
     const preset = getVehicleCategoryPresentation(categoryName);
     if (preset) {
       return {
-        displayName: getVehicleCategoryDisplayName(categoryMeta.category) || preset.displayName,
+        displayName: preset.displayName,
         passengers: categoryMeta.passengers ?? preset.passengers,
         luggage: categoryMeta.luggage ?? preset.luggage,
         hasWifi: categoryMeta.hasWifi,
@@ -412,46 +404,26 @@ const NewBooking = () => {
             <div className="grid sm:grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label className="text-[#A1A1AA]">Date *</Label>
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <Button variant="outline" className="w-full justify-start text-left bg-[#1E1E1E] border-white/10" data-testid="date-picker">
-                      <Calendar size={18} className="mr-2 text-[#D4AF37]" />
-                      {date ? format(date, 'dd/MM/yyyy', { locale: fr }) : 'Choisir'}
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent className="w-auto p-0 bg-[#1E1E1E] border-white/10">
-                    <CalendarComponent
-                      mode="single"
-                      selected={date}
-                      onSelect={(value) => {
-                        setDate(value);
-                        if (value && time) trackDateSelected();
-                      }}
-                      initialFocus
-                    />
-                  </PopoverContent>
-                </Popover>
+                <BookingDatePicker
+                  value={date}
+                  onChange={(value) => {
+                    setDate(value);
+                    if (value && time) trackDateSelected();
+                  }}
+                  testId="date-picker"
+                />
               </div>
 
               <div className="space-y-2">
                 <Label className="text-[#A1A1AA]">Heure *</Label>
-                <Select
+                <BookingTimePicker
                   value={time}
-                  onValueChange={(value) => {
+                  onChange={(value) => {
                     setTime(value);
                     if (date && value) trackDateSelected();
                   }}
-                >
-                  <SelectTrigger className="bg-[#1E1E1E] border-white/10" data-testid="time-select">
-                    <Clock size={18} className="mr-2 text-[#D4AF37]" />
-                    <SelectValue placeholder="Choisir" />
-                  </SelectTrigger>
-                  <SelectContent className="bg-[#1E1E1E] border-white/10 max-h-60">
-                    {timeSlots.map((slot) => (
-                      <SelectItem key={slot} value={slot}>{slot}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                  testId="time-select"
+                />
               </div>
             </div>
 
@@ -643,7 +615,11 @@ const NewBooking = () => {
                           <img
                             src={getVehicleCategoryImageUrl(category.name, category?.image_url)}
                             alt={displayMeta.displayName}
-                            className="h-36 w-full object-cover"
+                            className={`h-36 w-full ${
+                              getVehicleCategoryImageUrl(category.name, category?.image_url).includes('lexus_es.webp')
+                                ? 'object-contain scale-[0.88]'
+                                : 'object-cover'
+                            }`}
                           />
                         ) : (
                           <div className="flex h-36 items-center justify-center bg-[#111111]">
@@ -741,9 +717,7 @@ const NewBooking = () => {
                 <div className="bg-[#D4AF37]/10 border border-[#D4AF37]/50 rounded-lg p-4">
                   <p className="text-sm text-[#A1A1AA]">{transferType === 'disposition' ? 'Gamme sélectionnée' : 'Vehicule selectionne'}</p>
                   <p className="font-bold">
-                    {getVehicleCategoryDisplayName(
-                      categories.find((category) => category.id === selectedCategory)
-                    ) || getCategoryDisplayName(getSelectedPrice().category_name)}
+                    {getCategoryDisplayName(getSelectedPrice().category_name)}
                   </p>
                   <div className="mt-2 pt-2 border-t border-[#D4AF37]/30">
                     <p className="text-sm text-[#A1A1AA]">{transferType === 'disposition' ? 'Tarif mise à disposition' : 'Prix estime'}</p>

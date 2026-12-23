@@ -21,6 +21,7 @@ import LogoDisplay from '@/components/LogoDisplay';
 import getPublicAssetUrl from '@/lib/publicAsset';
 import AddressAutocomplete from '@/components/AddressAutocomplete';
 import BookingTermsAcceptance from '@/components/BookingTermsAcceptance';
+import { BookingDatePicker, BookingTimePicker } from '@/components/BookingDateTimePicker';
 import useBookingRoute from '@/hooks/useBookingRoute';
 import useBookingTerms from '@/hooks/useBookingTerms';
 import { bookingCoordinates, getAddressTransportKind } from '@/utils/bookingMap';
@@ -101,7 +102,7 @@ const LUXE_CATEGORY_LABELS = {
   Berline: 'SUV Prestige',
 };
 const LUXE_CATEGORY_IMAGES = {
-  Green: '/photo/classe_c.png',
+  Green: '/photo/lexus_es.webp',
   Luxe: '/photo/classe_s.webp',
   Van: '/photo/classe_v.png',
   Berline: '/photo/Range_rover.png',
@@ -128,7 +129,7 @@ const estimateCapacity = (estimate, variant) => {
 const estimateLuggageCapacity = (estimate, variant) => {
   const backendName = getVehicleCategoryPresentation(estimate?.category_name)?.backendName;
   if (variant === 'luxe') return LUXE_CATEGORY_LUGGAGE_CAPACITY[backendName] || 0;
-  return backendName === 'Berline' ? 3 : 8;
+  return backendName === 'Berline' ? 4 : 8;
 };
 
 const PAYMENT_OPTIONS = [
@@ -741,25 +742,23 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
               </div>
               <label>
                 <span className="mb-2 flex items-center gap-2 text-sm text-[#CFCFCF]"><CalendarBlank size={16} className="text-[#D4AF37]" /> Date</span>
-                <input
-                  required
-                  type="date"
-                  name="date"
-                  value={form.date}
-                  onChange={updateField}
-                  min={new Date().toISOString().slice(0, 10)}
-                  className={`ads-input ${variant === 'luxe' ? 'ads-input-luxe-date' : ''}`}
+                <BookingDatePicker
+                  value={form.date ? new Date(`${form.date}T12:00:00`) : null}
+                  onChange={(date) => {
+                    const year = date.getFullYear();
+                    const month = String(date.getMonth() + 1).padStart(2, '0');
+                    const day = String(date.getDate()).padStart(2, '0');
+                    updateField({ target: { name: 'date', value: `${year}-${month}-${day}` } });
+                  }}
+                  className="ads-picker"
                 />
               </label>
               <label>
                 <span className="mb-2 flex items-center gap-2 text-sm text-[#CFCFCF]"><Clock size={16} className="text-[#D4AF37]" /> Heure</span>
-                <input
-                  required
-                  type="time"
-                  name="time"
+                <BookingTimePicker
                   value={form.time}
-                  onChange={updateField}
-                  className={`ads-input ${variant === 'luxe' ? 'ads-input-luxe-date' : ''}`}
+                  onChange={(time) => updateField({ target: { name: 'time', value: time } })}
+                  className="ads-time-picker"
                 />
               </label>
               <label>
