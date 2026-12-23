@@ -14,7 +14,7 @@ import {
 import AdsLandingPage from '@/pages/AdsLandingPage';
 import LogoDisplay from '@/components/LogoDisplay';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
-import { API_URL, CONTACT_PHONE, WHATSAPP_PHONE } from '@/config';
+import { API_URL, CONTACT_PHONE, CONTACT_PHONE_DISPLAY, WHATSAPP_PHONE } from '@/config';
 import getPublicAssetUrl from '@/lib/publicAsset';
 import { trackPhoneClick, trackWhatsAppClick } from '@/utils/googleAds';
 
@@ -33,7 +33,7 @@ const fleet = [
     details: '3 passagers · 3 bagages',
     description: 'Le haut de gamme Mercedes pour vos trajets les plus exigeants.',
     price: 'À partir de 203,20 €',
-    image: '/photo/classe_s.jpeg',
+    image: '/photo/classe_s.webp',
   },
   {
     backendName: 'Van',
@@ -117,7 +117,7 @@ const LuxeLandingPage = () => {
           </Link>
           <div className="flex items-center gap-2">
             <a href={`tel:${CONTACT_PHONE}`} onClick={() => trackPhoneClick('luxe_header')} className="hidden rounded-full border border-white/25 px-5 py-3 text-sm font-semibold sm:inline-flex">
-              Nous appeler
+              {CONTACT_PHONE_DISPLAY}
             </a>
             <a href={whatsappUrl()} onClick={() => trackWhatsAppClick('luxe_header')} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-full bg-[#25D366] px-4 py-3 text-sm font-semibold">
               <WhatsappLogo size={18} weight="fill" /> WhatsApp
