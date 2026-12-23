@@ -66,15 +66,16 @@
 }
 
 .ads-input-luxe-date {
-  min-height: 3.5rem;
+  min-height: 3.75rem;
   border-color: rgba(212, 175, 55, 0.28);
-  border-radius: 1rem;
-  background: linear-gradient(145deg, rgba(31, 29, 24, 0.98), rgba(18, 18, 18, 0.98));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
-  padding-inline: 1rem;
-  font-family: 'Cormorant Garamond', serif;
-  font-size: 1.12rem;
-  letter-spacing: 0.025em;
+  border-radius: 0.9rem;
+  background: #171612;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 10px 26px rgba(0, 0, 0, 0.16);
+  padding: 0.8rem 1rem;
+  font-family: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif !important;
+  font-size: 1rem;
+  font-weight: 500;
+  letter-spacing: 0;
 }
 
 .ads-input-luxe-date::-webkit-calendar-picker-indicator {
@@ -84,8 +85,32 @@
 }
 
 .ads-input-luxe-date::-webkit-date-and-time-value {
-  min-height: 1.5rem;
+  min-height: 1.6rem;
   text-align: left;
+}
+
+.ads-input-luxe-date::-webkit-datetime-edit,
+.ads-input-luxe-date::-webkit-datetime-edit-fields-wrapper,
+.ads-input-luxe-date::-webkit-datetime-edit-text,
+.ads-input-luxe-date::-webkit-datetime-edit-day-field,
+.ads-input-luxe-date::-webkit-datetime-edit-month-field,
+.ads-input-luxe-date::-webkit-datetime-edit-year-field,
+.ads-input-luxe-date::-webkit-datetime-edit-hour-field,
+.ads-input-luxe-date::-webkit-datetime-edit-minute-field {
+  color: #fafafa;
+  font-family: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 1rem;
+  font-weight: 500;
+}
+
+.ads-input-luxe-date:focus::-webkit-datetime-edit-day-field,
+.ads-input-luxe-date:focus::-webkit-datetime-edit-month-field,
+.ads-input-luxe-date:focus::-webkit-datetime-edit-year-field,
+.ads-input-luxe-date:focus::-webkit-datetime-edit-hour-field,
+.ads-input-luxe-date:focus::-webkit-datetime-edit-minute-field {
+  border-radius: 0.25rem;
+  background: #d4af37;
+  color: #0a0a0a;
 }
 
 .ads-landing-embedded {

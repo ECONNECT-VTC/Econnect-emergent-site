@@ -118,11 +118,7 @@ const FleetSection = () => {
                 <img
                   src={getPublicAssetUrl(gamme.image)}
                   alt={t(gamme.nameKey)}
-                  className={`w-full h-full transition-transform duration-500 ${
-                    gamme.image === '/photo/lexus_es.webp'
-                      ? 'object-contain scale-[0.88] group-hover:scale-[0.92]'
-                      : 'object-cover group-hover:scale-105'
-                  }`}
+                  className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-[#1E1E1E] to-transparent opacity-60" />
                 <div className="absolute bottom-3 right-3 w-9 h-9 rounded-full bg-[#D4AF37]/20 flex items-center justify-center">

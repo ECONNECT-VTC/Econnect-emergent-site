@@ -58,6 +58,8 @@ it('preserves geocoder postcodes in booking pricing coordinates', () => {
 
 it('only requests transport details for actual airport or railway addresses', () => {
   expect(getAddressTransportKind({ label: '12 Rue de Paris, 75008 Paris', kind: 'station' })).toBeNull();
+  expect(getAddressTransportKind({ label: 'Rue de la Gare, Cergy', kind: 'station' })).toBeNull();
+  expect(getAddressTransportKind({ label: 'Avenue de l’Aéroport, Paris', kind: 'residential' })).toBeNull();
   expect(getAddressTransportKind({ label: 'Gare de Lyon, Paris', kind: 'train_station' })).toBe('station');
   expect(getAddressTransportKind({ label: 'Aéroport Charles de Gaulle, Roissy', kind: 'airport' })).toBe('airport');
 });

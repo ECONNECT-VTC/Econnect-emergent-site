@@ -5635,6 +5635,10 @@ def booking_location_is(address: Optional[str], kind: Optional[str], location_ty
         str(address or ""),
     ).encode("ASCII", "ignore").decode("ASCII").lower()
     normalized_kind = str(kind or "").strip().lower().replace("-", "_")
+    is_street_address = bool(re.match(
+        r"^(rue|avenue|boulevard|route|chemin|impasse|allee|place|voie)\b",
+        text,
+    ))
 
     if location_type == "airport":
         airport_kinds = {"airport", "aerodrome", "aeroway"}
@@ -5642,7 +5646,9 @@ def booking_location_is(address: Optional[str], kind: Optional[str], location_ty
             "aeroport", "airport", "charles de gaulle", "cdg",
             "orly", "beauvais", "roissy", "aerodrome",
         )
-        return normalized_kind in airport_kinds or any(term in text for term in airport_terms)
+        return normalized_kind in airport_kinds or (
+            not is_street_address and any(term in text for term in airport_terms)
+        )
 
     if location_type == "station":
         station_kinds = {"railway_station", "train_station"}
@@ -5650,7 +5656,9 @@ def booking_location_is(address: Optional[str], kind: Optional[str], location_ty
             "gare ", " gare", "train station", "railway station",
             "gare de ", "station ferroviaire",
         )
-        return normalized_kind in station_kinds or any(term in text for term in station_terms)
+        return normalized_kind in station_kinds or (
+            not is_street_address and any(term in text for term in station_terms)
+        )
 
     return False
 

@@ -293,6 +293,8 @@ def test_public_checkout_returns_actionable_safe_stripe_errors():
 
 def test_transport_detection_ignores_generic_station_metadata():
     assert server.booking_location_is("12 rue de Paris, 75008", "station", "station") is False
+    assert server.booking_location_is("Rue de la Gare, Cergy", "station", "station") is False
+    assert server.booking_location_is("Avenue de l’Aéroport, Paris", "residential", "airport") is False
     assert server.booking_location_is("Gare de Lyon, Paris", "train_station", "station") is True
     assert server.booking_location_is("Aéroport Charles de Gaulle", "airport", "airport") is True
 
