@@ -92,24 +92,36 @@ const pages = {
   },
 };
 
-const LUXE_CATEGORY_NAMES = ['Berline', 'Luxe', 'Van', 'Green'];
+const LUXE_CATEGORY_NAMES = ['Green', 'Luxe', 'Van', 'Berline'];
 const LUXE_CATEGORY_LABELS = {
-  Berline: 'Classe E / EQS',
+  Green: 'Classe E / EQS',
   Luxe: 'Classe S',
   Van: 'Classe V - Vito',
-  Green: 'SUV Prestige',
+  Berline: 'SUV Prestige',
 };
 const LUXE_CATEGORY_CAPACITY = {
-  Berline: 3,
+  Green: 3,
   Luxe: 3,
   Van: 7,
-  Green: 4,
+  Berline: 4,
+};
+const LUXE_CATEGORY_LUGGAGE_CAPACITY = {
+  Green: 3,
+  Luxe: 3,
+  Van: 8,
+  Berline: 4,
 };
 
 const estimateCapacity = (estimate, variant) => {
   const backendName = getVehicleCategoryPresentation(estimate?.category_name)?.backendName;
   if (variant === 'luxe') return LUXE_CATEGORY_CAPACITY[backendName] || 1;
   return backendName === 'Berline' ? 4 : 7;
+};
+
+const estimateLuggageCapacity = (estimate, variant) => {
+  const backendName = getVehicleCategoryPresentation(estimate?.category_name)?.backendName;
+  if (variant === 'luxe') return LUXE_CATEGORY_LUGGAGE_CAPACITY[backendName] || 0;
+  return backendName === 'Berline' ? 3 : 8;
 };
 
 const proofItems = [
@@ -225,7 +237,7 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
   const [routeSummary, setRouteSummary] = useState(null);
   const [estimates, setEstimates] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState('');
-  const [preferredLuxeCategory, setPreferredLuxeCategory] = useState('Berline');
+  const [preferredLuxeCategory, setPreferredLuxeCategory] = useState('Green');
   const [quoteLoading, setQuoteLoading] = useState(false);
   const [bookingLoading, setBookingLoading] = useState(false);
   const [error, setError] = useState('');
@@ -238,6 +250,8 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
       const nextCategory = event?.detail?.category;
       if (LUXE_CATEGORY_NAMES.includes(nextCategory)) {
         setPreferredLuxeCategory(nextCategory);
+        setConfirmation(null);
+        setError('');
         document.getElementById('devis-vtc')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
     };
@@ -312,20 +326,27 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
   ), [form]);
 
   const selectedEstimate = estimates.find((estimate) => estimate.category_id === selectedCategory) || null;
+  const displayedEstimates = variant === 'luxe' && selectedEstimate
+    ? [selectedEstimate]
+    : estimates;
 
   useEffect(() => {
     if (variant !== 'luxe' || !estimates.length) return;
     const preferredEstimate = estimates.find((estimate) => (
       getVehicleCategoryPresentation(estimate.category_name)?.backendName === preferredLuxeCategory
       && Number(form.passengers) <= estimateCapacity(estimate, variant)
+      && Number(form.luggageCount) <= estimateLuggageCapacity(estimate, variant)
     ));
     const fallbackEstimate = estimates.find((estimate) => (
       Number(form.passengers) <= estimateCapacity(estimate, variant)
+      && Number(form.luggageCount) <= estimateLuggageCapacity(estimate, variant)
     ));
-    if (preferredEstimate || fallbackEstimate) {
-      setSelectedCategory((preferredEstimate || fallbackEstimate).category_id);
-    }
-  }, [estimates, form.passengers, preferredLuxeCategory, variant]);
+    setSelectedCategory(
+      preferredEstimate?.category_id
+      || (variant !== 'luxe' ? fallbackEstimate?.category_id : '')
+      || ''
+    );
+  }, [estimates, form.luggageCount, form.passengers, preferredLuxeCategory, variant]);
 
   useEffect(() => {
     if (!selectedEstimate) return;
@@ -394,10 +415,14 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
       const passengerCount = Number(form.passengers);
       const eligible = available.filter((estimate) => (
         passengerCount <= estimateCapacity(estimate, variant)
+        && Number(form.luggageCount) <= estimateLuggageCapacity(estimate, variant)
       ));
       const preferred = eligible.find((estimate) => (
         getVehicleCategoryPresentation(estimate.category_name)?.backendName === preferredBackendName
       ));
+      if (variant === 'luxe' && !preferred) {
+        throw new Error(`La gamme ${LUXE_CATEGORY_LABELS[preferredBackendName]} ne permet pas ${passengerCount} passager${passengerCount > 1 ? 's' : ''} et ${form.luggageCount} valise${Number(form.luggageCount) > 1 ? 's' : ''}.`);
+      }
       setSelectedCategory((preferred || eligible[0])?.category_id || '');
       document.getElementById('prix-vtc')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     } catch (err) {
@@ -425,6 +450,13 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
     }));
   };
 
+  const updateLuxeCategory = (event) => {
+    const category = event.target.value;
+    setPreferredLuxeCategory(category);
+    setConfirmation(null);
+    setError('');
+  };
+
   const bookOnline = async () => {
     trackBookingClick('quote');
     setError('');
@@ -440,6 +472,10 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
     }
     if (Number(form.passengers) > estimateCapacity(selectedEstimate, variant)) {
       setError('Cette gamme ne peut pas accueillir le nombre de passagers indiqué.');
+      return;
+    }
+    if (Number(form.luggageCount) > estimateLuggageCapacity(selectedEstimate, variant)) {
+      setError('Cette gamme ne peut pas accueillir le nombre de valises indiqué.');
       return;
     }
     if (!form.name.trim() || !form.phone.trim() || !form.email.trim() || !form.date || !form.time) {
@@ -667,6 +703,25 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
                 <span className="mb-2 block text-sm text-[#CFCFCF]">Nombre de valises</span>
                 <input type="number" min="0" max="20" name="luggageCount" value={form.luggageCount} onChange={updateField} className="ads-input" />
               </label>
+              {variant === 'luxe' && (
+                <label className="sm:col-span-2">
+                  <span className="mb-2 flex items-center gap-2 text-sm text-[#CFCFCF]">
+                    <Car size={16} className="text-[#D4AF37]" /> Gamme *
+                  </span>
+                  <select
+                    required
+                    name="luxeCategory"
+                    value={preferredLuxeCategory}
+                    onChange={updateLuxeCategory}
+                    className="ads-input"
+                    aria-label="Gamme de véhicule"
+                  >
+                    {LUXE_CATEGORY_NAMES.map((category) => (
+                      <option key={category} value={category}>{LUXE_CATEGORY_LABELS[category]}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
             </div>
             {bookingRoute.loading && <p role="status" className="mt-4 text-sm text-[#C7B588]">Calcul du trajet…</p>}
             {bookingRoute.error && <p role="alert" className="mt-4 text-sm text-red-300">{bookingRoute.error}</p>}
@@ -684,14 +739,16 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
                   {routeSummary.distanceKm.toFixed(1)} km · environ {routeSummary.durationMinutes} min
                 </p>
                 <div className="mt-4 grid gap-3">
-                  {estimates.map((estimate) => {
+                  {displayedEstimates.map((estimate) => {
                     const selected = estimate.category_id === selectedCategory;
                     const presentation = getVehicleCategoryPresentation(estimate.category_name);
                     const displayName = variant === 'luxe'
                       ? (LUXE_CATEGORY_LABELS[presentation?.backendName] || presentation?.displayName || estimate.category_name)
                       : (presentation?.displayName || estimate.category_name);
-                    const quoteOnly = variant === 'luxe' && presentation?.backendName === 'Green';
-                    const unavailable = Number(form.passengers) > estimateCapacity(estimate, variant);
+                    const unavailable = (
+                      Number(form.passengers) > estimateCapacity(estimate, variant)
+                      || Number(form.luggageCount) > estimateLuggageCapacity(estimate, variant)
+                    );
                     return (
                       <button
                         key={estimate.category_id}
@@ -704,10 +761,10 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
                       >
                         <span>
                           <span className="block font-semibold">{displayName}</span>
-                          <span className="text-xs text-[#AFAFAF]">{quoteOnly ? 'Tarif confirmé sur devis' : unavailable ? '7 passagers maximum avec le Van' : estimate.rate_label}</span>
+                          <span className="text-xs text-[#AFAFAF]">{unavailable ? 'Passagers ou bagages incompatibles avec cette gamme' : estimate.rate_label}</span>
                         </span>
                         <span className="text-2xl font-bold text-[#F3D67A]">
-                          {quoteOnly ? 'Sur devis' : `${Number(estimate.final_price).toFixed(0)} €`}
+                          {`${Number(estimate.final_price).toFixed(2).replace('.', ',')} €`}
                         </span>
                       </button>
                     );
@@ -727,18 +784,7 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
                   <BookingTermsAcceptance consent={consent} />
                 </div>
 
-                {selectedEstimate && variant === 'luxe'
-                  && getVehicleCategoryPresentation(selectedEstimate.category_name)?.backendName === 'Green' ? (
-                    <a
-                      href={`https://wa.me/${WHATSAPP_PHONE}?text=${encodeURIComponent(`${whatsappMessage}\nVéhicule : SUV Prestige`)}`}
-                      onClick={() => trackWhatsAppClick('luxe_suv_quote')}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="mt-4 inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-[#C9A86A] px-5 font-bold text-white hover:brightness-110"
-                    >
-                      <WhatsappLogo size={20} weight="fill" /> Demander un devis SUV Prestige
-                    </a>
-                  ) : confirmation ? (
+                {confirmation ? (
                   <div role="status" className="mt-4 rounded-xl border border-green-400/30 bg-green-950/30 p-4 text-green-100">
                     Réservation enregistrée sous la référence <strong>#{confirmation.id.slice(0, 6).toUpperCase()}</strong>. Une confirmation est envoyée par email.
                   </div>
@@ -751,6 +797,7 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
                       || !selectedEstimate
                       || !consent.ready
                       || Number(form.passengers) > estimateCapacity(selectedEstimate, variant)
+                      || Number(form.luggageCount) > estimateLuggageCapacity(selectedEstimate, variant)
                     }
                     className="mt-4 inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#B99136] to-[#E5C86A] px-5 font-bold text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
                   >

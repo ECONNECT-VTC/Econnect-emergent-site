@@ -125,7 +125,7 @@ class TestAdminRegressions(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(collection.documents[0]["price_per_km"], 9.9)
         self.assertEqual(collection.documents[0]["min_fare"], 120.0)
-        self.assertEqual(collection.documents[0]["max_luggage"], 2)
+        self.assertEqual(collection.documents[0]["max_luggage"], 3)
 
 
 if __name__ == "__main__":

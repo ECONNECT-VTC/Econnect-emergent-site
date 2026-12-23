@@ -97,7 +97,7 @@ jest.mock('@phosphor-icons/react', () => ({
 }), { virtual: true });
 jest.mock('@/utils/vehicleCategories', () => ({
   getCategoryDisplayName: (value) => value,
-  getVehicleCategoryImageUrl: () => '/photo/chr.png',
+  getVehicleCategoryImageUrl: () => '/photo/lexus_es.webp',
   getVehicleCategoryPresentation: () => null,
   findPriceEstimateForCategory: () => null,
 }), { virtual: true });

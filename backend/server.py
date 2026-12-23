@@ -624,17 +624,23 @@ class PriceEstimate(BaseModel):
 # ==================== FINANCIAL MODELS ====================
 
 DEFAULT_CATEGORY_METADATA = {
+    "Berline": {"has_wifi": True, "max_passengers": 4, "max_luggage": 4},
+    "Van": {"has_wifi": True, "max_passengers": 7, "max_luggage": 8},
+    "Luxe": {"has_wifi": True, "max_passengers": 3, "max_luggage": 3},
+    "Green": {"has_wifi": True, "max_passengers": 3, "max_luggage": 3},
+}
+
+LEGACY_CATEGORY_METADATA = {
     "Berline": {"has_wifi": True, "max_passengers": 4, "max_luggage": 2},
     "Van": {"has_wifi": False, "max_passengers": 7, "max_luggage": 5},
     "Luxe": {"has_wifi": True, "max_passengers": 4, "max_luggage": 3},
     "Green": {"has_wifi": True, "max_passengers": 4, "max_luggage": 2},
 }
-
-LEGACY_CATEGORY_METADATA = {
-    "Berline": {"has_wifi": True, "max_passengers": 3, "max_luggage": 2},
-    "Van": {"has_wifi": True, "max_passengers": 7, "max_luggage": 7},
-    "Luxe": {"has_wifi": True, "max_passengers": 3, "max_luggage": 3},
-    "Green": {"has_wifi": True, "max_passengers": 4, "max_luggage": 3},
+LEGACY_CATEGORY_COMPATIBLE_VALUES = {
+    "Berline": {"max_passengers": {3, 4}, "max_luggage": {2}},
+    "Van": {"max_passengers": {7}, "max_luggage": {5, 7}},
+    "Luxe": {"max_passengers": {3, 4}, "max_luggage": {3}},
+    "Green": {"max_passengers": {4}, "max_luggage": {2, 3}},
 }
 
 CATEGORY_NAME_ALIASES = {
@@ -762,7 +768,7 @@ async def ensure_default_vehicle_categories() -> None:
                 "min_fare": 25.00,
                 "has_wifi": True,
                 "max_passengers": 4,
-                "max_luggage": 2,
+                "max_luggage": 4,
                 "image_url": "https://images.unsplash.com/photo-1555215695-3004980ad54e?w=400",
                 "is_active": True,
                 "order": 1
@@ -773,9 +779,9 @@ async def ensure_default_vehicle_categories() -> None:
                 "description": "Ideal pour les groupes jusqu'a 7 personnes. Mercedes Classe V, Volkswagen Caravelle.",
                 "price_per_km": 3.00,
                 "min_fare": 35.00,
-                "has_wifi": False,
+                "has_wifi": True,
                 "max_passengers": 7,
-                "max_luggage": 5,
+                "max_luggage": 8,
                 "image_url": "https://images.unsplash.com/photo-1559416523-140ddc3d238c?w=400",
                 "is_active": True,
                 "order": 2
@@ -787,7 +793,7 @@ async def ensure_default_vehicle_categories() -> None:
                 "price_per_km": 4.00,
                 "min_fare": 50.00,
                 "has_wifi": True,
-                "max_passengers": 4,
+                "max_passengers": 3,
                 "max_luggage": 3,
                 "image_url": "https://images.unsplash.com/photo-1563720360172-67b8f3dce741?w=400",
                 "is_active": True,
@@ -800,8 +806,8 @@ async def ensure_default_vehicle_categories() -> None:
                 "price_per_km": 2.80,
                 "min_fare": 30.00,
                 "has_wifi": True,
-                "max_passengers": 4,
-                "max_luggage": 2,
+                "max_passengers": 3,
+                "max_luggage": 3,
                 "image_url": "https://images.unsplash.com/photo-1560958089-b8a1929cea89?w=400",
                 "is_active": True,
                 "order": 4
@@ -835,7 +841,12 @@ async def ensure_default_vehicle_categories() -> None:
         for field_name, expected_value in expected_metadata.items():
             current_value = category.get(field_name)
             legacy_value = legacy_metadata.get(field_name)
-            should_update = current_value is None or current_value == legacy_value
+            compatible_values = LEGACY_CATEGORY_COMPATIBLE_VALUES.get(canonical_name, {}).get(field_name, set())
+            should_update = (
+                current_value is None
+                or current_value == legacy_value
+                or current_value in compatible_values
+            )
             if should_update and current_value != expected_value:
                 fields_to_update[field_name] = expected_value
 
@@ -8220,9 +8231,21 @@ LANDING_PAGE_DEFAULTS = {
         "seo_title": "Chauffeur Privé Luxe Paris | Classe E, Classe S, Classe V, SUV Prestige - Econnect VTC",
         "seo_description": "Chauffeur privé luxe à Paris. Classe E / EQS, Classe S, Classe V - Vito, SUV Prestige Range Rover. Transfert aéroport VIP, business, mariage et mise à disposition.",
         "price_cards": [
-            {"route": "Paris ↔ CDG", "price": "203,20 €", "detail": "Van 7 places : 235 €"},
-            {"route": "Paris ↔ Orly", "price": "189 €", "detail": "Van 7 places : 220 €"},
-            {"route": "Paris ↔ Disneyland", "price": "219 €", "detail": "Van 7 places : 250 €"},
+            {
+                "route": "Paris ↔ CDG",
+                "price": "203,20 €",
+                "detail": "Classe S : 203,20 € · Van 7 places : 235 € · SUV Prestige : 260 €",
+            },
+            {
+                "route": "Paris ↔ Orly",
+                "price": "189 €",
+                "detail": "Classe S : 189 € · Van 7 places : 220 € · SUV Prestige : 245 €",
+            },
+            {
+                "route": "Paris ↔ Disneyland",
+                "price": "219 €",
+                "detail": "Classe S : 219 € · Van 7 places : 250 € · SUV Prestige : 275 €",
+            },
         ],
     },
 }
@@ -8234,6 +8257,17 @@ async def get_landing_page_pricing(page_key: str) -> dict:
     stored = await db.landing_page_pricing.find_one({"key": page_key}, {"_id": 0})
     page = LandingPagePricing(**{**default, **(stored or {})}).model_dump()
     if page_key == "luxe":
+        for card, default_card in zip(page["price_cards"], default["price_cards"]):
+            if not re.search(r"classe\s+s\s*:", card["detail"], re.IGNORECASE):
+                card["detail"] = f"Classe S : {card['price']} · {card['detail']}"
+            if not re.search(r"suv\s+prestige\s*:", card["detail"], re.IGNORECASE):
+                suv_match = re.search(
+                    r"suv\s+prestige\s*:\s*(\d+(?:[.,]\d+)?\s*€)",
+                    default_card["detail"],
+                    re.IGNORECASE,
+                )
+                if suv_match:
+                    card["detail"] = f"{card['detail']} · SUV Prestige : {suv_match.group(1)}"
         build_landing_fixed_fares(page, strict=True)
         return page
     return render_landing_page_fares(page, await get_fixed_transfer_fares())
@@ -8497,7 +8531,38 @@ def build_landing_fixed_fares(page: dict, strict: bool = False) -> dict:
             if van_price > 0:
                 category_fares["Van"] = van_price
 
-        if len(category_fares) == 2:
+        luxe_match = re.search(
+            r"\bclasse\s+s\s*:\s*(\d+(?:[.,]\d+)?)\s*€",
+            card["detail"],
+            re.IGNORECASE,
+        )
+        if luxe_match:
+            luxe_price = float(luxe_match.group(1).replace(",", "."))
+            if luxe_price > 0:
+                category_fares["Luxe"] = luxe_price
+
+        suv_match = re.search(
+            r"suv\s+prestige\s*:\s*(\d+(?:[.,]\d+)?)\s*€",
+            card["detail"],
+            re.IGNORECASE,
+        )
+        suv_price = None
+        if suv_match:
+            suv_price = float(suv_match.group(1).replace(",", "."))
+
+        if page.get("key") == "luxe":
+            comfort_premium_price = category_fares.pop("Berline", None)
+            if comfort_premium_price is not None:
+                category_fares["Green"] = comfort_premium_price
+            if suv_price is not None and suv_price > 0:
+                category_fares["Berline"] = suv_price
+
+        required_categories = (
+            {"Berline", "Luxe", "Van", "Green"}
+            if page.get("key") == "luxe"
+            else {"Berline", "Van"}
+        )
+        if required_categories.issubset(category_fares):
             fares[frozenset((pickup_zone, dropoff_zone))] = category_fares
         elif strict:
             _invalid_landing_fare()
@@ -8651,10 +8716,7 @@ async def get_landing_fixed_fares(page_key: str) -> dict:
 
     fares = build_landing_fixed_fares(await get_landing_page_pricing(page_key))
     if page_key == "luxe":
-        return {
-            route: {**categories, "Luxe": categories["Berline"]}
-            for route, categories in fares.items()
-        }
+        return fares
     return fares
 
 
