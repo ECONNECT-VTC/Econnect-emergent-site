@@ -597,6 +597,13 @@ class LandingPriceCard(BaseModel):
     price: str = Field(min_length=1, max_length=30)
     detail: str = Field(min_length=1, max_length=240)
 
+class LandingFleetCard(BaseModel):
+    key: str = Field(min_length=1, max_length=30)
+    name: str = Field(min_length=1, max_length=60)
+    details: str = Field(min_length=1, max_length=80)
+    description: str = Field(min_length=1, max_length=240)
+    price: str = Field(min_length=1, max_length=40)
+
 class LandingPagePricing(BaseModel):
     key: str
     highlighted_title: str = Field(min_length=1, max_length=120)
@@ -604,6 +611,7 @@ class LandingPagePricing(BaseModel):
     seo_title: str = Field(min_length=1, max_length=180)
     seo_description: str = Field(min_length=1, max_length=320)
     price_cards: List[LandingPriceCard] = Field(min_length=3, max_length=3)
+    fleet_cards: List[LandingFleetCard] = Field(default_factory=list, max_length=4)
 
 class UploadedVehicleImageDelete(BaseModel):
     url: str = Field(min_length=1, max_length=1000)
@@ -8250,6 +8258,36 @@ LANDING_PAGE_DEFAULTS = {
                 "detail": "Comfort Premium : 219 € · Prestige : 275 € · Van 7 places : 250 €",
             },
         ],
+        "fleet_cards": [
+            {
+                "key": "Green",
+                "name": "Comfort Premium",
+                "details": "3 passagers · 3 bagages",
+                "description": "Mercedes Classe E, confort premium et finitions haut de gamme.",
+                "price": "À partir de 203,20 €",
+            },
+            {
+                "key": "Luxe",
+                "name": "Prestige",
+                "details": "3 passagers · 3 bagages",
+                "description": "Mercedes Classe S pour vos arrivées et rendez-vous importants.",
+                "price": "À partir de 260 €",
+            },
+            {
+                "key": "Berline",
+                "name": "Prestige SUV",
+                "details": "4 passagers · 4 bagages",
+                "description": "Range Rover, une présence premium avec espace et confort.",
+                "price": "À partir de 260 €",
+            },
+            {
+                "key": "Van",
+                "name": "Van",
+                "details": "7 passagers · 8 bagages",
+                "description": "Van VIP, groupe ou famille : un salon roulant spacieux.",
+                "price": "À partir de 235 €",
+            },
+        ],
     },
 }
 
@@ -8278,6 +8316,9 @@ async def get_landing_page_pricing(page_key: str) -> dict:
                 if prestige_match:
                     card["detail"] = f"{card['detail']} · Prestige : {prestige_match.group(1)}"
         build_landing_fixed_fares(page, strict=True)
+        expected_keys = {"Green", "Luxe", "Berline", "Van"}
+        if len(page["fleet_cards"]) != 4 or {card["key"] for card in page["fleet_cards"]} != expected_keys:
+            page["fleet_cards"] = copy.deepcopy(default["fleet_cards"])
         return page
     return render_landing_page_fares(page, await get_fixed_transfer_fares())
 
@@ -8302,6 +8343,11 @@ async def update_landing_page_pricing(page_key: str, payload: LandingPagePricing
         current_fares.update(submitted_fares)
         await save_fixed_transfer_fares(current_fares)
         document = render_landing_page_fares(document, current_fares)
+    elif (
+        len(document["fleet_cards"]) != 4
+        or {card["key"] for card in document["fleet_cards"]} != {"Green", "Luxe", "Berline", "Van"}
+    ):
+        raise HTTPException(422, "Les quatre gammes Luxe doivent être renseignées.")
     await db.landing_page_pricing.update_one(
         {"key": page_key},
         {"$set": document},

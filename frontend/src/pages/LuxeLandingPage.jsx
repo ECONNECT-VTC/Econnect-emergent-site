@@ -18,7 +18,7 @@ import { API_URL, CONTACT_PHONE, CONTACT_PHONE_DISPLAY, WHATSAPP_PHONE } from '@
 import getPublicAssetUrl from '@/lib/publicAsset';
 import { trackPhoneClick, trackWhatsAppClick } from '@/utils/googleAds';
 
-const fleet = [
+const fleetDefaults = [
   {
     backendName: 'Green',
     name: 'Comfort Premium',
@@ -82,6 +82,7 @@ const fallbackPrices = [
 
 const LuxeLandingPage = () => {
   const [prices, setPrices] = useState(fallbackPrices);
+  const [fleet, setFleet] = useState(fleetDefaults);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -89,6 +90,19 @@ const LuxeLandingPage = () => {
       .then(({ data }) => {
         if (Array.isArray(data.price_cards) && data.price_cards.length === 3) {
           setPrices(data.price_cards);
+        }
+        if (Array.isArray(data.fleet_cards) && data.fleet_cards.length === 4) {
+          const defaultsByKey = Object.fromEntries(
+            fleetDefaults.map((card) => [card.backendName, card]),
+          );
+          setFleet(data.fleet_cards.map((card) => ({
+            ...defaultsByKey[card.key],
+            backendName: card.key,
+            name: card.name,
+            details: card.details,
+            description: card.description,
+            price: card.price,
+          })));
         }
       })
       .catch((error) => {

@@ -225,7 +225,11 @@ const AdminPricing = () => {
     setLandingKey(key);
     const selected = landingPages.find((page) => page.key === key);
     setLandingDraft(selected
-      ? { ...selected, price_cards: selected.price_cards.map((card) => ({ ...card })) }
+      ? {
+        ...selected,
+        price_cards: selected.price_cards.map((card) => ({ ...card })),
+        fleet_cards: (selected.fleet_cards || []).map((card) => ({ ...card })),
+      }
       : null);
     setLandingError('');
   };
@@ -234,6 +238,15 @@ const AdminPricing = () => {
     setLandingDraft((current) => ({
       ...current,
       price_cards: current.price_cards.map((card, cardIndex) => (
+        cardIndex === index ? { ...card, [field]: value } : card
+      )),
+    }));
+  };
+
+  const updateLandingFleetCard = (index, field, value) => {
+    setLandingDraft((current) => ({
+      ...current,
+      fleet_cards: current.fleet_cards.map((card, cardIndex) => (
         cardIndex === index ? { ...card, [field]: value } : card
       )),
     }));
@@ -738,6 +751,58 @@ const AdminPricing = () => {
                   </div>
                 ))}
               </div>
+
+              {landingKey === 'luxe' && landingDraft.fleet_cards?.length === 4 && (
+                <div className="space-y-4 border-t border-white/10 pt-6">
+                  <div>
+                    <h3 className="text-lg font-semibold text-[#D4AF37]">Textes des quatre gammes</h3>
+                    <p className="mt-1 text-sm text-[#A1A1AA]">
+                      Modifiez uniquement le nom, les capacités, la description et le texte « à partir de ».
+                    </p>
+                  </div>
+                  <div className="grid gap-4 md:grid-cols-2">
+                    {landingDraft.fleet_cards.map((card, index) => (
+                      <div key={card.key} className="rounded-xl border border-white/10 bg-[#111] p-4">
+                        <p className="mb-3 font-semibold text-[#D4AF37]">{card.name}</p>
+                        <div className="space-y-3">
+                          <div>
+                            <Label>Nom affiché</Label>
+                            <Input
+                              value={card.name}
+                              onChange={(event) => updateLandingFleetCard(index, 'name', event.target.value)}
+                              className="mt-1 bg-[#1E1E1E] border-white/10"
+                            />
+                          </div>
+                          <div>
+                            <Label>Passagers / bagages</Label>
+                            <Input
+                              value={card.details}
+                              onChange={(event) => updateLandingFleetCard(index, 'details', event.target.value)}
+                              className="mt-1 bg-[#1E1E1E] border-white/10"
+                            />
+                          </div>
+                          <div>
+                            <Label>Description</Label>
+                            <Textarea
+                              value={card.description}
+                              onChange={(event) => updateLandingFleetCard(index, 'description', event.target.value)}
+                              className="mt-1 bg-[#1E1E1E] border-white/10"
+                            />
+                          </div>
+                          <div>
+                            <Label>Prix d’accroche</Label>
+                            <Input
+                              value={card.price}
+                              onChange={(event) => updateLandingFleetCard(index, 'price', event.target.value)}
+                              className="mt-1 bg-[#1E1E1E] border-white/10"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               <div className="grid gap-4 md:grid-cols-2">
                 <div>
