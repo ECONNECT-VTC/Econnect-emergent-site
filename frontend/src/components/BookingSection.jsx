@@ -957,7 +957,11 @@ const BookingSection = () => {
                               <img
                                 src={cat.image}
                                 alt={cat.name}
-                                className="absolute inset-0 h-full w-full object-cover object-center transition-transform duration-500 hover:scale-105"
+                                className={`absolute inset-0 h-full w-full object-center transition-transform duration-500 ${
+                                  cat.image === '/photo/lexus_es.webp'
+                                    ? 'object-contain scale-[0.88] hover:scale-[0.92]'
+                                    : 'object-cover hover:scale-105'
+                                }`}
                               />
                               <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#141414]/60 via-[#141414]/10 to-transparent" />
                             </div>

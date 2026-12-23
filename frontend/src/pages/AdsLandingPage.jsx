@@ -10,6 +10,7 @@ import {
   CreditCard,
   MapPin,
   Phone,
+  Receipt,
   ShieldCheck,
   Star,
   Users,
@@ -99,6 +100,12 @@ const LUXE_CATEGORY_LABELS = {
   Van: 'Classe V - Vito',
   Berline: 'SUV Prestige',
 };
+const LUXE_CATEGORY_IMAGES = {
+  Green: '/photo/classe_c.png',
+  Luxe: '/photo/classe_s.webp',
+  Van: '/photo/classe_v.png',
+  Berline: '/photo/Range_rover.png',
+};
 const LUXE_CATEGORY_CAPACITY = {
   Green: 3,
   Luxe: 3,
@@ -123,6 +130,29 @@ const estimateLuggageCapacity = (estimate, variant) => {
   if (variant === 'luxe') return LUXE_CATEGORY_LUGGAGE_CAPACITY[backendName] || 0;
   return backendName === 'Berline' ? 3 : 8;
 };
+
+const PAYMENT_OPTIONS = [
+  {
+    value: 'cash',
+    label: 'Espèces',
+    description: 'Acompte de 20 % puis solde au chauffeur',
+  },
+  {
+    value: 'tpe',
+    label: 'TPE au chauffeur',
+    description: 'Acompte de 20 % puis solde par terminal',
+  },
+  {
+    value: 'cb',
+    label: 'Carte bancaire',
+    description: 'Paiement intégral en ligne',
+  },
+  {
+    value: 'invoice',
+    label: 'Sur facture',
+    description: 'Paiement différé sans acompte',
+  },
+];
 
 const proofItems = [
   { icon: Check, label: 'Prix fixe' },
@@ -450,11 +480,18 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
     }));
   };
 
-  const updateLuxeCategory = (event) => {
-    const category = event.target.value;
+  const updateLuxeCategory = (category) => {
     setPreferredLuxeCategory(category);
+    setSelectedCategory('');
     setConfirmation(null);
     setError('');
+  };
+
+  const updatePaymentMethod = (paymentMethod) => {
+    setForm((current) => ({
+      ...current,
+      paymentMethod,
+    }));
   };
 
   const bookOnline = async () => {
@@ -675,11 +712,26 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
               </div>
               <label>
                 <span className="mb-2 flex items-center gap-2 text-sm text-[#CFCFCF]"><CalendarBlank size={16} className="text-[#D4AF37]" /> Date</span>
-                <input required type="date" name="date" value={form.date} onChange={updateField} min={new Date().toISOString().slice(0, 10)} className="ads-input" />
+                <input
+                  required
+                  type="date"
+                  name="date"
+                  value={form.date}
+                  onChange={updateField}
+                  min={new Date().toISOString().slice(0, 10)}
+                  className={`ads-input ${variant === 'luxe' ? 'ads-input-luxe-date' : ''}`}
+                />
               </label>
               <label>
                 <span className="mb-2 flex items-center gap-2 text-sm text-[#CFCFCF]"><Clock size={16} className="text-[#D4AF37]" /> Heure</span>
-                <input required type="time" name="time" value={form.time} onChange={updateField} className="ads-input" />
+                <input
+                  required
+                  type="time"
+                  name="time"
+                  value={form.time}
+                  onChange={updateField}
+                  className={`ads-input ${variant === 'luxe' ? 'ads-input-luxe-date' : ''}`}
+                />
               </label>
               <label>
                 <span className="mb-2 flex items-center gap-2 text-sm text-[#CFCFCF]"><Users size={16} className="text-[#D4AF37]" /> Passagers</span>
@@ -704,23 +756,55 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
                 <input type="number" min="0" max="20" name="luggageCount" value={form.luggageCount} onChange={updateField} className="ads-input" />
               </label>
               {variant === 'luxe' && (
-                <label className="sm:col-span-2">
+                <fieldset className="sm:col-span-2">
                   <span className="mb-2 flex items-center gap-2 text-sm text-[#CFCFCF]">
                     <Car size={16} className="text-[#D4AF37]" /> Gamme *
                   </span>
-                  <select
-                    required
-                    name="luxeCategory"
-                    value={preferredLuxeCategory}
-                    onChange={updateLuxeCategory}
-                    className="ads-input"
-                    aria-label="Gamme de véhicule"
-                  >
-                    {LUXE_CATEGORY_NAMES.map((category) => (
-                      <option key={category} value={category}>{LUXE_CATEGORY_LABELS[category]}</option>
-                    ))}
-                  </select>
-                </label>
+                  <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                    {LUXE_CATEGORY_NAMES.map((category) => {
+                      const estimate = estimates.find((item) => (
+                        getVehicleCategoryPresentation(item.category_name)?.backendName === category
+                      ));
+                      const selected = preferredLuxeCategory === category;
+                      const unavailable = (
+                        Number(form.passengers) > LUXE_CATEGORY_CAPACITY[category]
+                        || Number(form.luggageCount) > LUXE_CATEGORY_LUGGAGE_CAPACITY[category]
+                      );
+                      return (
+                        <button
+                          key={category}
+                          type="button"
+                          disabled={unavailable}
+                          aria-pressed={selected}
+                          onClick={() => updateLuxeCategory(category)}
+                          className={`overflow-hidden rounded-2xl border text-left transition ${
+                            selected
+                              ? 'border-[#D4AF37] bg-[#D4AF37]/10 shadow-[0_10px_30px_rgba(212,175,55,0.12)]'
+                              : 'border-white/10 bg-black/20 hover:border-[#D4AF37]/45'
+                          } disabled:cursor-not-allowed disabled:opacity-40`}
+                        >
+                          <div className="aspect-[16/10] overflow-hidden bg-white/[0.04]">
+                            <img
+                              src={getPublicAssetUrl(LUXE_CATEGORY_IMAGES[category])}
+                              alt={LUXE_CATEGORY_LABELS[category]}
+                              className="h-full w-full scale-[0.94] object-contain"
+                            />
+                          </div>
+                          <div className="p-3">
+                            <span className="block text-sm font-semibold text-white">{LUXE_CATEGORY_LABELS[category]}</span>
+                            <span className="mt-1 block text-xs text-[#AFAFAF]">
+                              {LUXE_CATEGORY_CAPACITY[category]} pass. · {LUXE_CATEGORY_LUGGAGE_CAPACITY[category]} bag.
+                            </span>
+                            <strong className="mt-3 block text-lg text-[#F3D67A]">
+                              {estimate ? `${Number(estimate.final_price).toFixed(2).replace('.', ',')} €` : 'Prix à calculer'}
+                            </strong>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <input type="hidden" name="luxeCategory" value={preferredLuxeCategory} required />
+                </fieldset>
               )}
             </div>
             {bookingRoute.loading && <p role="status" className="mt-4 text-sm text-[#C7B588]">Calcul du trajet…</p>}
@@ -775,12 +859,38 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
                   <input required name="name" value={form.name} onChange={updateField} autoComplete="name" placeholder="Nom complet" className="ads-input" />
                   <input required type="email" name="email" value={form.email} onChange={updateField} autoComplete="email" placeholder="Email" className="ads-input" />
                   <input required type="tel" name="phone" value={form.phone} onChange={updateField} autoComplete="tel" inputMode="tel" placeholder="Téléphone" className="ads-input" />
-                  <select name="paymentMethod" value={form.paymentMethod} onChange={updateField} className="ads-input" aria-label="Mode de paiement">
-                    <option value="cash">Espèces + acompte de 20 %</option>
-                    <option value="tpe">TPE au chauffeur + acompte de 20 %</option>
-                    <option value="cb">Carte bancaire — paiement intégral</option>
-                    <option value="invoice">Paiement sur facture</option>
-                  </select>
+                  <fieldset className="mt-1">
+                    <legend className="mb-2 text-sm text-[#CFCFCF]">Mode de paiement *</legend>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      {PAYMENT_OPTIONS.map((option) => {
+                        const selected = form.paymentMethod === option.value;
+                        return (
+                          <button
+                            key={option.value}
+                            type="button"
+                            aria-pressed={selected}
+                            onClick={() => updatePaymentMethod(option.value)}
+                            className={`rounded-xl border p-4 text-left transition ${
+                              selected
+                                ? 'border-[#D4AF37] bg-[#D4AF37]/10'
+                                : 'border-white/10 bg-black/20 hover:border-[#D4AF37]/45'
+                            }`}
+                          >
+                            <span className="flex items-center gap-2 font-semibold text-white">
+                              {option.value === 'invoice'
+                                ? <Receipt size={18} className="text-[#D4AF37]" />
+                                : <CreditCard size={18} className="text-[#D4AF37]" />}
+                              {option.label}
+                            </span>
+                            <span className="mt-2 block text-xs leading-relaxed text-[#AFAFAF]">
+                              {option.description}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <input type="hidden" name="paymentMethod" value={form.paymentMethod} required />
+                  </fieldset>
                   <BookingTermsAcceptance consent={consent} />
                 </div>
 
