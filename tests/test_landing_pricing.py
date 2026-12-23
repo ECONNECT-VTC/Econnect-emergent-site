@@ -2,6 +2,7 @@ import asyncio
 import copy
 import os
 import sys
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 from pathlib import Path
 
@@ -12,6 +13,7 @@ os.environ.setdefault("MONGO_URL", "mongodb://localhost:27017")
 os.environ.setdefault("DB_NAME", "test")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 
+import server
 from server import (
     BookingCheckoutCreate,
     DEFAULT_FIXED_TRANSFER_FARES,
@@ -94,6 +96,44 @@ def test_landing_van_price_accepts_the_admin_luggage_capacity_label():
     assert fares[frozenset(("paris", "cdg"))]["Green"] == 203.2
     assert fares[frozenset(("paris", "cdg"))]["Berline"] == 260
     assert fares[frozenset(("paris", "cdg"))]["Green"] == 203.2
+
+
+def test_luxe_distance_estimates_keep_prestige_and_suv_identical():
+    categories = SimpleNamespace(
+        find=lambda *args, **kwargs: SimpleNamespace(
+            sort=lambda *args, **kwargs: SimpleNamespace(
+                to_list=AsyncMock(return_value=[
+                    {
+                        "id": "prestige",
+                        "name": "Luxe",
+                        "description": "Prestige",
+                        "price_per_km": 4.8,
+                        "min_fare": 50,
+                        "is_active": True,
+                    },
+                    {
+                        "id": "suv",
+                        "name": "Berline",
+                        "description": "SUV",
+                        "price_per_km": 2.5,
+                        "min_fare": 40,
+                        "is_active": True,
+                    },
+                ]),
+            ),
+        ),
+    )
+    with patch("server.db", SimpleNamespace(vehicle_categories=categories)), \
+         patch("server.ensure_default_vehicle_categories", AsyncMock()), \
+         patch("server.get_landing_fixed_fares", AsyncMock(return_value={})):
+        estimates = asyncio.run(server.calculate_price_estimates(
+            distance_km=28,
+            duration_minutes=35,
+            landing_page="luxe",
+        ))
+
+    by_name = {estimate.category_name: estimate for estimate in estimates}
+    assert by_name["Luxe"].final_price == by_name["Berline"].final_price == 134.4
 
 
 def test_luxe_landing_requires_all_four_category_prices_when_saving():
