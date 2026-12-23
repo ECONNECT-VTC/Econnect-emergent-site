@@ -20,12 +20,12 @@ import { trackPhoneClick, trackWhatsAppClick } from '@/utils/googleAds';
 
 const fleet = [
   {
-    backendName: 'Berline',
+    backendName: 'Green',
     name: 'Classe E / EQS',
     details: '3 passagers · 3 bagages',
     description: 'Berline élégante, silence, 100 % électrique pour l’EQS.',
     price: 'À partir de 203,20 €',
-    image: '/photo/classe_c.png',
+    image: '/photo/lexus_es.webp',
   },
   {
     backendName: 'Luxe',
@@ -44,11 +44,11 @@ const fleet = [
     image: '/photo/classe_v.png',
   },
   {
-    backendName: 'Green',
+    backendName: 'Berline',
     name: 'SUV Prestige',
     details: '4 passagers · 4 bagages',
-    description: 'Range Rover, GLE ou X5. Configuration confirmée sur devis.',
-    price: 'Sur devis',
+    description: 'Range Rover, GLE ou X5. Confort spacieux et présence premium.',
+    price: 'À partir de 260 €',
     image: '/photo/Range_rover.png',
   },
 ];
@@ -71,7 +71,7 @@ const faqs = [
   ['Vol en retard ?', 'Communiquez votre numéro de vol. Nous suivons son évolution et ajustons l’arrivée ; 60 minutes d’attente aéroport sont incluses.'],
   ['Chauffeur anglophone ?', 'Oui, indiquez cette demande lors de la prise de contact. Nous confirmons la disponibilité avec votre réservation.'],
   ['Paiement sur facture ?', 'Oui. Sélectionnez « Paiement sur facture » pendant la réservation. Notre équipe pourra préparer la facture de l’entreprise.'],
-  ['Réservation mariage / SUV ?', 'Utilisez « Demander un devis sur mesure ». Le modèle SUV et l’organisation événementielle sont confirmés avant paiement.'],
+  ['Réservation mariage / SUV ?', 'Choisissez SUV Prestige dans le formulaire ou utilisez « Devis sur mesure » pour coordonner un mariage ou une organisation événementielle.'],
 ];
 
 const fallbackPrices = [
@@ -103,7 +103,7 @@ const LuxeLandingPage = () => {
     `https://wa.me/${WHATSAPP_PHONE}?text=${encodeURIComponent(message)}`
   );
 
-  const scrollToBooking = (category = 'Berline') => {
+  const scrollToBooking = (category = 'Green') => {
     window.dispatchEvent(new CustomEvent('econnect:luxe-category', { detail: { category } }));
     document.getElementById('reservation-luxe')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
@@ -140,7 +140,7 @@ const LuxeLandingPage = () => {
             Classe E / EQS · Classe S · Classe V - Vito · SUV Prestige. Discrétion, ponctualité, confort absolu.
           </p>
           <div className="mt-8 flex w-full flex-col justify-center gap-3 sm:w-auto sm:flex-row">
-            <button type="button" onClick={() => scrollToBooking('Berline')} className="inline-flex min-h-14 items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#D4AF37] to-[#F3D67A] px-8 font-semibold text-[#0A0A0A] transition hover:brightness-110">
+            <button type="button" onClick={() => scrollToBooking('Green')} className="inline-flex min-h-14 items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#D4AF37] to-[#F3D67A] px-8 font-semibold text-[#0A0A0A] transition hover:brightness-110">
               Réserver en Prestige <ArrowRight size={19} />
             </button>
             <a href={whatsappUrl()} onClick={() => trackWhatsAppClick('luxe_hero')} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-14 items-center justify-center rounded-full border border-white/35 px-8 font-semibold text-white backdrop-blur">
@@ -181,15 +181,9 @@ const LuxeLandingPage = () => {
                   <p className="mt-2 text-sm text-[#D4AF37]">{vehicle.details}</p>
                   <p className="mt-4 min-h-16 text-sm font-light leading-relaxed text-[#B8B5AF]">{vehicle.description}</p>
                   <p className="mt-4 text-lg font-medium">{vehicle.price}</p>
-                  {vehicle.backendName === 'Green' ? (
-                    <a href={whatsappUrl(`Bonjour, je souhaite un devis SUV Prestige ${vehicle.details}.`)} onClick={() => trackWhatsAppClick('luxe_suv_fleet')} target="_blank" rel="noopener noreferrer" className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-[#F3D67A]">
-                      Demander un devis <ArrowRight size={16} />
-                    </a>
-                  ) : (
-                    <button type="button" onClick={() => scrollToBooking(vehicle.backendName)} className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-[#F3D67A]">
-                      Réserver cette voiture <ArrowRight size={16} />
-                    </button>
-                  )}
+                  <button type="button" onClick={() => scrollToBooking(vehicle.backendName)} className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-[#F3D67A]">
+                    Réserver cette voiture <ArrowRight size={16} />
+                  </button>
                 </div>
               </article>
             ))}

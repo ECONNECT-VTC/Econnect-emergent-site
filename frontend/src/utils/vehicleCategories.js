@@ -5,7 +5,7 @@ export const VEHICLE_CATEGORY_CONFIG = [
     backendName: 'Berline',
     displayName: 'Comfort Classique',
     translationKey: 'comfortClassique',
-    image: '/photo/chr.png',
+    image: '/photo/lexus_es.webp',
     passengers: 4,
     luggage: 4,
     hasWifi: true,
@@ -17,7 +17,7 @@ export const VEHICLE_CATEGORY_CONFIG = [
     displayName: 'Comfort Premium',
     translationKey: 'comfortPremium',
     image: '/photo/classe_c.png',
-    passengers: 4,
+    passengers: 3,
     luggage: 3,
     hasWifi: true,
     order: 2,
@@ -28,8 +28,8 @@ export const VEHICLE_CATEGORY_CONFIG = [
     displayName: 'Prestige',
     translationKey: 'prestige',
     image: '/photo/Range_rover.png',
-    passengers: 4,
-    luggage: 4,
+    passengers: 3,
+    luggage: 3,
     hasWifi: true,
     order: 3,
     startingPrice: '90€',
@@ -40,7 +40,7 @@ export const VEHICLE_CATEGORY_CONFIG = [
     translationKey: 'van',
     image: '/photo/classe_v.png',
     passengers: 7,
-    luggage: 9,
+    luggage: 8,
     hasWifi: true,
     order: 4,
     startingPrice: '70€',
@@ -183,5 +183,5 @@ export const getVehicleCategoryImageUrl = (categoryName, fallbackImageUrl = '') 
     return getPublicAssetUrl(presetImage);
   }
 
-  return getPublicAssetUrl('/photo/chr.png');
+  return getPublicAssetUrl('/photo/lexus_es.webp');
 };
