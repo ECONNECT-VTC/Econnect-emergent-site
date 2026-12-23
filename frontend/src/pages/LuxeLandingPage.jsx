@@ -14,7 +14,7 @@ import {
 import AdsLandingPage from '@/pages/AdsLandingPage';
 import LogoDisplay from '@/components/LogoDisplay';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
-import { API_URL, CONTACT_PHONE, WHATSAPP_PHONE } from '@/config';
+import { API_URL, CONTACT_PHONE, CONTACT_PHONE_DISPLAY, WHATSAPP_PHONE } from '@/config';
 import getPublicAssetUrl from '@/lib/publicAsset';
 import { trackPhoneClick, trackWhatsAppClick } from '@/utils/googleAds';
 
@@ -33,7 +33,7 @@ const fleet = [
     details: '3 passagers · 3 bagages',
     description: 'Le haut de gamme Mercedes pour vos trajets les plus exigeants.',
     price: 'À partir de 203,20 €',
-    image: '/photo/Range_rover.png',
+    image: '/photo/classe_s.webp',
   },
   {
     backendName: 'Van',
@@ -117,7 +117,7 @@ const LuxeLandingPage = () => {
           </Link>
           <div className="flex items-center gap-2">
             <a href={`tel:${CONTACT_PHONE}`} onClick={() => trackPhoneClick('luxe_header')} className="hidden rounded-full border border-white/25 px-5 py-3 text-sm font-semibold sm:inline-flex">
-              Nous appeler
+              {CONTACT_PHONE_DISPLAY}
             </a>
             <a href={whatsappUrl()} onClick={() => trackWhatsAppClick('luxe_header')} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-full bg-[#25D366] px-4 py-3 text-sm font-semibold">
               <WhatsappLogo size={18} weight="fill" /> WhatsApp
@@ -126,7 +126,7 @@ const LuxeLandingPage = () => {
         </div>
       </header>
 
-      <section className="relative isolate min-h-[72vh] overflow-hidden border-b border-[#C9A86A]/25">
+      <section className="relative isolate min-h-[72vh] overflow-hidden border-b border-[#D4AF37]/25">
         <img
           src={getPublicAssetUrl('/photo/page_accueil.png')}
           alt="Chauffeur privé prestige à Paris de nuit"
@@ -134,13 +134,13 @@ const LuxeLandingPage = () => {
         />
         <div className="absolute inset-0 -z-10 bg-[linear-gradient(180deg,rgba(0,0,0,0.35),rgba(8,8,8,0.94)),radial-gradient(circle_at_70%_25%,transparent,rgba(0,0,0,0.6))]" />
         <div className="app-shell flex min-h-[72vh] max-w-5xl flex-col items-center justify-center pb-16 pt-32 text-center">
-          <p className="text-xs font-medium uppercase tracking-[0.35em] text-[#C9A86A] sm:text-sm">Paris · Île-de-France · International</p>
+          <p className="text-xs font-medium uppercase tracking-[0.35em] text-[#D4AF37] sm:text-sm">Paris · Île-de-France · International</p>
           <h1 className="mt-5 max-w-4xl font-serif text-4xl leading-[1.02] sm:text-6xl lg:text-7xl">Chauffeur Privé Luxe à Paris</h1>
           <p className="mt-6 max-w-3xl text-base font-light leading-relaxed text-[#E5E0D8] sm:text-xl">
             Classe E / EQS · Classe S · Classe V - Vito · SUV Prestige. Discrétion, ponctualité, confort absolu.
           </p>
           <div className="mt-8 flex w-full flex-col justify-center gap-3 sm:w-auto sm:flex-row">
-            <button type="button" onClick={() => scrollToBooking('Berline')} className="inline-flex min-h-14 items-center justify-center gap-2 rounded-full bg-[#C9A86A] px-8 font-semibold text-white transition hover:brightness-110">
+            <button type="button" onClick={() => scrollToBooking('Berline')} className="inline-flex min-h-14 items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#D4AF37] to-[#F3D67A] px-8 font-semibold text-[#0A0A0A] transition hover:brightness-110">
               Réserver en Prestige <ArrowRight size={19} />
             </button>
             <a href={whatsappUrl()} onClick={() => trackWhatsAppClick('luxe_hero')} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-14 items-center justify-center rounded-full border border-white/35 px-8 font-semibold text-white backdrop-blur">
@@ -149,15 +149,15 @@ const LuxeLandingPage = () => {
           </div>
           <div className="mt-8 flex flex-wrap justify-center gap-x-6 gap-y-3 text-sm text-[#D5D0C8]">
             {['Prix fixe', '60 min d’attente aéroport incluse', 'Annulation gratuite 24h avant'].map((item) => (
-              <span key={item} className="inline-flex items-center gap-2"><Check size={16} className="text-[#C9A86A]" /> {item}</span>
+              <span key={item} className="inline-flex items-center gap-2"><Check size={16} className="text-[#D4AF37]" /> {item}</span>
             ))}
           </div>
         </div>
       </section>
 
-      <section id="reservation-luxe" className="scroll-mt-4 border-b border-[#C9A86A]/20 bg-[#0A0A0A] py-12 md:py-16">
+      <section id="reservation-luxe" className="scroll-mt-4 border-b border-[#D4AF37]/20 bg-[#0A0A0A] py-12 md:py-16">
         <div className="app-shell mb-8 max-w-3xl text-center">
-          <p className="text-xs uppercase tracking-[0.3em] text-[#C9A86A]">Votre trajet, votre gamme</p>
+          <p className="text-xs uppercase tracking-[0.3em] text-[#D4AF37]">Votre trajet, votre gamme</p>
           <h2 className="mt-3 text-3xl sm:text-5xl">Réservez en moins de deux minutes</h2>
           <p className="mt-4 text-[#B8B5AF]">Un seul formulaire, un prix confirmé avant tout paiement.</p>
         </div>
@@ -167,7 +167,7 @@ const LuxeLandingPage = () => {
       <section className="py-20 md:py-28">
         <div className="app-shell">
           <div className="max-w-2xl">
-            <p className="text-xs uppercase tracking-[0.3em] text-[#C9A86A]">La flotte</p>
+            <p className="text-xs uppercase tracking-[0.3em] text-[#D4AF37]">La flotte</p>
             <h2 className="mt-3 text-4xl sm:text-5xl">Quatre façons d’arriver</h2>
           </div>
           <div className="mt-12 grid gap-x-6 gap-y-12 md:grid-cols-2 lg:grid-cols-4">
@@ -176,17 +176,17 @@ const LuxeLandingPage = () => {
                 <div className="aspect-[4/3] overflow-hidden bg-[#111]">
                   <img src={getPublicAssetUrl(vehicle.image)} alt={vehicle.name} className="h-full w-full object-contain transition duration-500 group-hover:scale-[1.03]" loading="lazy" />
                 </div>
-                <div className="border-l border-[#C9A86A]/45 pl-5 pt-5">
+                <div className="border-l border-[#D4AF37]/45 pl-5 pt-5">
                   <h3 className="text-2xl">{vehicle.name}</h3>
-                  <p className="mt-2 text-sm text-[#C9A86A]">{vehicle.details}</p>
+                  <p className="mt-2 text-sm text-[#D4AF37]">{vehicle.details}</p>
                   <p className="mt-4 min-h-16 text-sm font-light leading-relaxed text-[#B8B5AF]">{vehicle.description}</p>
                   <p className="mt-4 text-lg font-medium">{vehicle.price}</p>
                   {vehicle.backendName === 'Green' ? (
-                    <a href={whatsappUrl(`Bonjour, je souhaite un devis SUV Prestige ${vehicle.details}.`)} onClick={() => trackWhatsAppClick('luxe_suv_fleet')} target="_blank" rel="noopener noreferrer" className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-[#D8BD86]">
+                    <a href={whatsappUrl(`Bonjour, je souhaite un devis SUV Prestige ${vehicle.details}.`)} onClick={() => trackWhatsAppClick('luxe_suv_fleet')} target="_blank" rel="noopener noreferrer" className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-[#F3D67A]">
                       Demander un devis <ArrowRight size={16} />
                     </a>
                   ) : (
-                    <button type="button" onClick={() => scrollToBooking(vehicle.backendName)} className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-[#D8BD86]">
+                    <button type="button" onClick={() => scrollToBooking(vehicle.backendName)} className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-[#F3D67A]">
                       Réserver cette voiture <ArrowRight size={16} />
                     </button>
                   )}
@@ -197,16 +197,16 @@ const LuxeLandingPage = () => {
         </div>
       </section>
 
-      <section className="border-y border-[#C9A86A]/15 bg-[#0D0D0D] py-20">
+      <section className="border-y border-[#D4AF37]/15 bg-[#0D0D0D] py-20">
         <div className="app-shell grid gap-12 lg:grid-cols-[0.9fr_1.1fr]">
           <div>
-            <p className="text-xs uppercase tracking-[0.3em] text-[#C9A86A]">Services sur mesure</p>
+            <p className="text-xs uppercase tracking-[0.3em] text-[#D4AF37]">Services sur mesure</p>
             <h2 className="mt-4 text-4xl sm:text-5xl">Chaque déplacement mérite une attention particulière</h2>
             <p className="mt-6 max-w-xl text-[#B8B5AF]">Notre équipe coordonne vos horaires, vos bagages, vos vols et vos attentes avec un interlocuteur unique.</p>
           </div>
           <div className="grid gap-x-8 gap-y-9 sm:grid-cols-2">
             {services.map(([title, text]) => (
-              <article key={title} className="border-t border-[#C9A86A]/35 pt-5">
+              <article key={title} className="border-t border-[#D4AF37]/35 pt-5">
                 <h3 className="text-2xl">{title}</h3>
                 <p className="mt-3 text-sm font-light leading-relaxed text-[#B8B5AF]">{text}</p>
               </article>
@@ -218,42 +218,42 @@ const LuxeLandingPage = () => {
       <section className="py-20 md:py-28">
         <div className="app-shell grid gap-12 lg:grid-cols-2">
           <div>
-            <p className="text-xs uppercase tracking-[0.3em] text-[#C9A86A]">L’expérience</p>
+            <p className="text-xs uppercase tracking-[0.3em] text-[#D4AF37]">L’expérience</p>
             <h2 className="mt-3 text-4xl">Le détail fait la différence</h2>
             <div className="mt-8 grid gap-4 text-[#D5D0C8] sm:grid-cols-2">
               {['Chauffeur en costume', 'Bouteille d’eau', 'Wi-Fi à bord', 'Chargeur', 'Suivi de vol', 'Discrétion totale'].map((item) => (
-                <p key={item} className="flex items-center gap-3"><Check size={17} className="text-[#C9A86A]" /> {item}</p>
+                <p key={item} className="flex items-center gap-3"><Check size={17} className="text-[#D4AF37]" /> {item}</p>
               ))}
             </div>
           </div>
-          <div className="border-y border-[#C9A86A]/30 py-7">
+          <div className="border-y border-[#D4AF37]/30 py-7">
             {prices.map((price) => (
               <div key={price.route} className="grid grid-cols-[1fr_auto] gap-5 border-b border-white/10 py-5 last:border-0">
                 <div>
                   <p className="font-medium">{price.route}</p>
                   <p className="mt-1 text-xs text-[#8F8B84]">{price.detail}</p>
                 </div>
-                <strong className="text-xl text-[#D8BD86]">{price.price}</strong>
+                <strong className="text-xl text-[#F3D67A]">{price.price}</strong>
               </div>
             ))}
             <div className="grid grid-cols-[1fr_auto] gap-5 pt-5">
               <span>Mise à disposition</span>
-              <strong className="text-[#D8BD86]">À partir de 120 €/h · Sur devis</strong>
+              <strong className="text-[#F3D67A]">À partir de 120 €/h · Sur devis</strong>
             </div>
           </div>
         </div>
       </section>
 
-      <section className="border-y border-[#C9A86A]/15 bg-[#0D0D0D] py-20">
+      <section className="border-y border-[#D4AF37]/15 bg-[#0D0D0D] py-20">
         <div className="app-shell">
           <div className="max-w-xl">
-            <p className="text-xs uppercase tracking-[0.3em] text-[#C9A86A]">Ils ont voyagé avec nous</p>
+            <p className="text-xs uppercase tracking-[0.3em] text-[#D4AF37]">Ils ont voyagé avec nous</p>
             <h2 className="mt-3 text-4xl">La confiance en mouvement</h2>
           </div>
           <div className="mt-12 grid gap-6 md:grid-cols-3">
             {reviews.map(([quote, name, service]) => (
-              <blockquote key={name} className="border-t border-[#C9A86A]/35 pt-6">
-                <div className="flex gap-1 text-[#C9A86A]" aria-label="5 étoiles">{[1, 2, 3, 4, 5].map((star) => <Star key={star} size={14} weight="fill" />)}</div>
+              <blockquote key={name} className="border-t border-[#D4AF37]/35 pt-6">
+                <div className="flex gap-1 text-[#D4AF37]" aria-label="5 étoiles">{[1, 2, 3, 4, 5].map((star) => <Star key={star} size={14} weight="fill" />)}</div>
                 <p className="mt-5 font-serif text-xl leading-relaxed text-[#E7E2DA]">“{quote}”</p>
                 <footer className="mt-5 text-sm"><strong>{name}</strong><span className="ml-2 text-[#8F8B84]">· {service}</span></footer>
               </blockquote>
@@ -264,9 +264,9 @@ const LuxeLandingPage = () => {
 
       <section className="py-20">
         <div className="app-shell max-w-3xl">
-          <p className="text-center text-xs uppercase tracking-[0.3em] text-[#C9A86A]">Questions fréquentes</p>
+          <p className="text-center text-xs uppercase tracking-[0.3em] text-[#D4AF37]">Questions fréquentes</p>
           <h2 className="mt-3 text-center text-4xl">Avant votre départ</h2>
-          <Accordion type="single" collapsible className="mt-9 border-y border-[#C9A86A]/25">
+          <Accordion type="single" collapsible className="mt-9 border-y border-[#D4AF37]/25">
             {faqs.map(([question, answer], index) => (
               <AccordionItem key={question} value={`luxe-${index}`} className="border-white/10">
                 <AccordionTrigger className="py-5 text-left text-white hover:no-underline">{question}</AccordionTrigger>
@@ -277,13 +277,13 @@ const LuxeLandingPage = () => {
         </div>
       </section>
 
-      <section className="relative overflow-hidden border-t border-[#C9A86A]/25 bg-[#0C0B09] py-24 text-center">
+      <section className="relative overflow-hidden border-t border-[#D4AF37]/25 bg-[#0C0B09] py-24 text-center">
         <div className="app-shell max-w-3xl">
-          <p className="text-xs uppercase tracking-[0.3em] text-[#C9A86A]">Votre prochain trajet</p>
+          <p className="text-xs uppercase tracking-[0.3em] text-[#D4AF37]">Votre prochain trajet</p>
           <h2 className="mt-4 text-4xl sm:text-6xl">Votre chauffeur vous attend.</h2>
           <p className="mt-5 text-[#B8B5AF]">Réservez votre gamme, confirmez votre prix et choisissez votre moyen de paiement.</p>
           <div className="mt-9 flex flex-col justify-center gap-3 sm:flex-row">
-            <button type="button" onClick={() => scrollToBooking()} className="inline-flex min-h-14 items-center justify-center gap-2 rounded-full bg-[#C9A86A] px-8 font-semibold text-white">
+            <button type="button" onClick={() => scrollToBooking()} className="inline-flex min-h-14 items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#D4AF37] to-[#F3D67A] px-8 font-semibold text-[#0A0A0A]">
               Réserver <ArrowRight size={18} />
             </button>
             <a href={whatsappUrl()} onClick={() => trackWhatsAppClick('luxe_bottom')} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-14 items-center justify-center gap-2 rounded-full border border-white/25 px-8 font-semibold">

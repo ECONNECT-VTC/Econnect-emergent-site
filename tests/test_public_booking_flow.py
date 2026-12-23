@@ -264,6 +264,33 @@ def test_tpe_guest_checkout_charges_only_twenty_percent_deposit():
     assert "Acompte 20 %" in session["line_items"][0]["price_data"]["product_data"]["name"]
 
 
+def test_public_checkout_returns_actionable_safe_stripe_errors():
+    class StripeAuthenticationError(Exception):
+        pass
+
+    booking = _booking_document(payment_method="cash")
+    bookings = SimpleNamespace(
+        find_one=AsyncMock(return_value=booking),
+        update_one=AsyncMock(),
+    )
+    with patch.object(server, "db", SimpleNamespace(bookings=bookings)), \
+         patch.object(server, "_ensure_stripe_configured"), \
+         patch.object(
+             server.stripe.checkout.Session,
+             "create",
+             side_effect=StripeAuthenticationError("secret-like-provider-message"),
+         ):
+        with pytest.raises(HTTPException) as caught:
+            asyncio.run(server.create_public_booking_checkout(
+                "guest-booking-1",
+                server.PublicBookingCheckoutRequest(),
+            ))
+
+    assert caught.value.status_code == 502
+    assert "Stripe refuse la configuration" in caught.value.detail
+    assert "secret-like-provider-message" not in caught.value.detail
+
+
 def test_transport_detection_ignores_generic_station_metadata():
     assert server.booking_location_is("12 rue de Paris, 75008", "station", "station") is False
     assert server.booking_location_is("Gare de Lyon, Paris", "train_station", "station") is True

@@ -3407,6 +3407,22 @@ def _ensure_stripe_configured():
         raise HTTPException(status_code=503, detail="Configuration Stripe absente")
 
 
+def stripe_checkout_error_detail(exc: Exception) -> str:
+    error_type = type(exc).__name__.lower()
+    stripe_code = str(getattr(exc, "code", "") or "").strip().lower()
+    if "authentication" in error_type or stripe_code == "api_key_expired":
+        return "Stripe refuse la configuration du paiement. Vérifiez la clé secrète et le compte Stripe."
+    if "invalidrequest" in error_type:
+        return "Stripe refuse la demande de paiement. Vérifiez la configuration du compte, des moyens de paiement et des URLs de retour."
+    if "permission" in error_type:
+        return "Le compte Stripe n’autorise pas la création de ce paiement. Vérifiez ses droits et son activation."
+    if "apiconnection" in error_type or "connection" in error_type:
+        return "Stripe est momentanément inaccessible. Réessayez dans quelques instants."
+    if stripe_code in {"amount_too_small", "amount_too_large"}:
+        return "Le montant du paiement est refusé par Stripe."
+    return "Stripe a refusé la création du paiement. Vérifiez la configuration du compte puis réessayez."
+
+
 def _safe_frontend_url(path: Optional[str], fallback: str, extra_params: Optional[List[Tuple[str, str]]] = None) -> str:
     target_path = (path or fallback).strip()
     if not target_path.startswith("/"):
@@ -5925,8 +5941,14 @@ async def create_public_booking_checkout(booking_id: str, payload: PublicBooking
             idempotency_key=f"public-booking:{booking_id}:{idempotency_suffix}",
         )
     except Exception as exc:
-        logger.error("Failed to create public Stripe checkout for %s: %s", booking_id, exc)
-        raise HTTPException(status_code=502, detail="Impossible de créer le paiement Stripe.")
+        logger.error(
+            "Failed to create public Stripe checkout for %s (%s, code=%s): %s",
+            booking_id,
+            type(exc).__name__,
+            getattr(exc, "code", None),
+            exc,
+        )
+        raise HTTPException(status_code=502, detail=stripe_checkout_error_detail(exc))
 
     session_id = _stripe_value(session, "id")
     checkout_url = _stripe_value(session, "url")
@@ -8466,7 +8488,7 @@ def build_landing_fixed_fares(page: dict, strict: bool = False) -> dict:
             category_fares["Berline"] = berline_price
 
         van_match = re.search(
-            r"(?:berline\s*·\s*)?van(?:\s+7\s+places)?\s*:\s*(\d+(?:[.,]\d+)?)\s*€",
+            r"(?:berline\s*·\s*)?van(?:\s+\d+\s+places?)?\s*:\s*(\d+(?:[.,]\d+)?)\s*€",
             card["detail"],
             re.IGNORECASE,
         )

@@ -78,6 +78,14 @@ def test_luxe_landing_does_not_replace_other_landing_defaults():
     assert LANDING_PAGE_DEFAULTS["airport"]["price_cards"][1]["price"] == "70 €"
 
 
+def test_landing_van_price_accepts_the_admin_luggage_capacity_label():
+    page = copy.deepcopy(LANDING_PAGE_DEFAULTS["luxe"])
+    for card in page["price_cards"]:
+        card["detail"] = card["detail"].replace("Van 7 places", "Van 8 places")
+    fares = build_landing_fixed_fares(page, strict=True)
+    assert fares[frozenset(("paris", "cdg"))]["Van"] == 235
+
+
 @pytest.mark.parametrize("category,expected", [("Berline", 70), ("Van", 110)])
 @pytest.mark.parametrize(
     "pickup,dropoff",
