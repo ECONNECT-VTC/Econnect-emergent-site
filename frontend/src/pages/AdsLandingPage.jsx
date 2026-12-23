@@ -26,6 +26,7 @@ import useBookingRoute from '@/hooks/useBookingRoute';
 import useBookingTerms from '@/hooks/useBookingTerms';
 import { bookingCoordinates, getAddressTransportKind } from '@/utils/bookingMap';
 import { getVehicleCategoryPresentation } from '@/utils/vehicleCategories';
+import { createPublicBookingCheckout } from '@/utils/bookingCheckout';
 import {
   API_URL,
   CONTACT_PHONE,
@@ -39,6 +40,7 @@ import {
   trackDropoffSelected,
   trackFormStart,
   trackPhoneClick,
+  trackPaymentStarted,
   trackPickupSelected,
   trackPriceShown,
   trackQuoteError,
@@ -87,37 +89,37 @@ const pages = {
     eyebrow: 'Service chauffeur privé luxe',
     title: 'Chauffeur privé luxe à Paris',
     highlightedTitle: 'L’excellence du trajet sur mesure',
-    description: 'Classe E / EQS, Classe S, Classe V - Vito et SUV Prestige. Discrétion, ponctualité et confort absolu.',
+    description: 'Comfort Premium, Prestige, Prestige SUV et Van. Discrétion, ponctualité et confort absolu.',
     priceCards: [],
-    seoTitle: 'Chauffeur Privé Luxe Paris | Classe E, Classe S, Classe V, SUV Prestige - Econnect VTC',
-    seoDescription: 'Chauffeur privé luxe à Paris. Classe E / EQS, Classe S, Classe V - Vito, SUV Prestige Range Rover. Transfert aéroport VIP, business, mariage et mise à disposition.',
+    seoTitle: 'Chauffeur Privé Luxe Paris | Comfort, Prestige et Van - Econnect VTC',
+    seoDescription: 'Chauffeur privé luxe à Paris avec les gammes Comfort Premium, Prestige, Prestige SUV et Van. Transfert aéroport VIP, business, mariage et mise à disposition.',
   },
 };
 
-const LUXE_CATEGORY_NAMES = ['Green', 'Luxe', 'Van', 'Berline'];
+const LUXE_CATEGORY_NAMES = ['Green', 'Luxe', 'Berline', 'Van'];
 const LUXE_CATEGORY_LABELS = {
-  Green: 'Classe E / EQS',
-  Luxe: 'Classe S',
-  Van: 'Classe V - Vito',
-  Berline: 'SUV Prestige',
+  Green: 'Comfort Premium',
+  Luxe: 'Prestige',
+  Berline: 'Prestige SUV',
+  Van: 'Van',
 };
 const LUXE_CATEGORY_IMAGES = {
-  Green: '/photo/lexus_es.webp',
+  Green: '/photo/classe_c.png',
   Luxe: '/photo/classe_s.webp',
-  Van: '/photo/classe_v.png',
   Berline: '/photo/Range_rover.png',
+  Van: '/photo/classe_v.png',
 };
 const LUXE_CATEGORY_CAPACITY = {
   Green: 3,
   Luxe: 3,
-  Van: 7,
   Berline: 4,
+  Van: 7,
 };
 const LUXE_CATEGORY_LUGGAGE_CAPACITY = {
+  Berline: 4,
   Green: 3,
   Luxe: 3,
   Van: 8,
-  Berline: 4,
 };
 
 const estimateCapacity = (estimate, variant) => {
@@ -549,20 +551,6 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
       setError('Renseignez votre nom, téléphone, email, date et heure.');
       return;
     }
-    if (
-      (isAirportAddress(bookingRoute.addresses.pickup) || isAirportAddress(bookingRoute.addresses.dropoff))
-      && !form.flightNumber.trim()
-    ) {
-      setError('Renseignez votre numéro de vol.');
-      return;
-    }
-    if (
-      (isStationAddress(bookingRoute.addresses.pickup) || isStationAddress(bookingRoute.addresses.dropoff))
-      && !form.trainNumber.trim()
-    ) {
-      setError('Renseignez votre numéro de train.');
-      return;
-    }
 
     const [year, month, day] = form.date.split('-');
     const payload = {
@@ -602,6 +590,13 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
       });
       setConfirmation(data.booking);
       trackBookingConversion(data.booking_id);
+      if (['cb', 'cash', 'tpe'].includes(form.paymentMethod)) {
+        trackPaymentStarted(data.booking_id);
+        const checkout = await createPublicBookingCheckout(data.booking_id);
+        if (!checkout?.checkout_url) throw new Error('Stripe n’a pas retourné de lien de paiement.');
+        window.location.assign(checkout.checkout_url);
+        return;
+      }
       navigate(`/fr/booking/confirmation?booking_id=${encodeURIComponent(data.booking_id)}`);
     } catch (err) {
       consent.refreshAfterError(err);
@@ -769,14 +764,14 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
               </label>
               {(isAirportAddress(bookingRoute.addresses.pickup) || isAirportAddress(bookingRoute.addresses.dropoff)) && (
                 <label>
-                  <span className="mb-2 block text-sm text-[#CFCFCF]">Numéro de vol *</span>
-                  <input required name="flightNumber" value={form.flightNumber} onChange={updateField} placeholder="Ex : AF1234" className="ads-input" />
+                  <span className="mb-2 block text-sm text-[#CFCFCF]">Numéro de vol</span>
+                  <input name="flightNumber" value={form.flightNumber} onChange={updateField} placeholder="Ex : AF1234 (optionnel)" className="ads-input" />
                 </label>
               )}
               {(isStationAddress(bookingRoute.addresses.pickup) || isStationAddress(bookingRoute.addresses.dropoff)) && (
                 <label>
-                  <span className="mb-2 block text-sm text-[#CFCFCF]">Numéro de train *</span>
-                  <input required name="trainNumber" value={form.trainNumber} onChange={updateField} placeholder="Ex : TGV 6612" className="ads-input" />
+                  <span className="mb-2 block text-sm text-[#CFCFCF]">Numéro de train</span>
+                  <input name="trainNumber" value={form.trainNumber} onChange={updateField} placeholder="Ex : TGV 6612 (optionnel)" className="ads-input" />
                 </label>
               )}
               <label>

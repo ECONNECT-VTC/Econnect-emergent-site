@@ -67,7 +67,7 @@ const NewBooking = () => {
   const [duration, setDuration] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('cb');
   const [bookingNotice, setBookingNotice] = useState('');
-  const DEPOSIT_PAYMENT_METHODS = new Set(['virement', 'cash']);
+  const DEPOSIT_PAYMENT_METHODS = new Set(['virement', 'cash', 'tpe']);
   const [priceEstimates, setPriceEstimates] = useState([]);
   const [estimatingPrice, setEstimatingPrice] = useState(false);
   const onRouteChange = useCallback((route) => {
@@ -569,6 +569,7 @@ const NewBooking = () => {
                     <SelectItem value="cb">Paiement immédiat par carte (Stripe)</SelectItem>
                     <SelectItem value="virement">Virement bancaire</SelectItem>
                     <SelectItem value="cash">Espèces</SelectItem>
+                    <SelectItem value="tpe">TPE au chauffeur</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -615,11 +616,7 @@ const NewBooking = () => {
                           <img
                             src={getVehicleCategoryImageUrl(category.name, category?.image_url)}
                             alt={displayMeta.displayName}
-                            className={`h-36 w-full ${
-                              getVehicleCategoryImageUrl(category.name, category?.image_url).includes('lexus_es.webp')
-                                ? 'object-contain scale-[0.88]'
-                                : 'object-cover'
-                            }`}
+                            className="h-36 w-full object-cover"
                           />
                         ) : (
                           <div className="flex h-36 items-center justify-center bg-[#111111]">

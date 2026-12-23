@@ -1119,11 +1119,7 @@ const AdminBookings = () => {
                   <img
                     src={getVehicleCategoryImageUrl(selectedCreateCategory.name, selectedCreateCategory.image_url)}
                     alt={getCategoryDisplayName(selectedCreateCategory.name)}
-                    className={`h-14 w-20 rounded-md ${
-                      getVehicleCategoryImageUrl(selectedCreateCategory.name, selectedCreateCategory.image_url).includes('lexus_es.webp')
-                        ? 'object-contain scale-[0.9]'
-                        : 'object-cover'
-                    }`}
+                    className="h-14 w-20 rounded-md object-cover"
                   />
                   <div className="text-sm">
                     <p className="font-medium text-white">{selectedCreateCategoryPresentation?.displayName || getCategoryDisplayName(selectedCreateCategory.name)}</p>

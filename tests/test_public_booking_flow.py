@@ -148,7 +148,7 @@ def test_public_booking_resolves_legacy_category_without_database_id():
         distance_km=30,
         duration_minutes=40,
         estimated_price=70,
-        flight_number="AF1234",
+        flight_number=None,
         passenger_count=1,
         adult_count=1,
         child_count=0,

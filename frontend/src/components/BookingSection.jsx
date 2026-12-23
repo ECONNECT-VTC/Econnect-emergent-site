@@ -243,8 +243,6 @@ const BookingSection = () => {
 
   const canProceedToStep2 = date && time && pickup && dropoff && transferType &&
     bookingRoute.geocoded && !bookingRoute.loading &&
-    (!isAirportAddress(bookingRoute.addresses.pickup) && !isAirportAddress(bookingRoute.addresses.dropoff) || flightNumber.trim()) &&
-    (!isStationAddress(bookingRoute.addresses.pickup) && !isStationAddress(bookingRoute.addresses.dropoff) || trainNumber.trim()) &&
     (transferType === 'disposition' ? dispositionHours : parseFloat(distanceKm) > 0);
 
   // Smooth scroll to the top of the booking form panel on step changes (Bug 3b)
@@ -746,14 +744,13 @@ const BookingSection = () => {
                       {(isAirportAddress(bookingRoute.addresses.pickup) || isAirportAddress(bookingRoute.addresses.dropoff)) && (
                         <div className="space-y-2">
                           <Label htmlFor="flight-number" className="text-[#A1A1AA] text-sm">
-                            Numéro de vol <span className="text-red-400">*</span>
+                            Numéro de vol <span className="text-[#A1A1AA]">(optionnel)</span>
                           </Label>
                           <Input
                             id="flight-number"
                             value={flightNumber}
                             onChange={(event) => setFlightNumber(event.target.value)}
                             placeholder="Ex : AF1234"
-                            required
                             className="bg-[#1E1E1E] border-white/10 focus:border-[#D4AF37]/50"
                             data-testid="flight-number-input"
                           />
@@ -762,14 +759,13 @@ const BookingSection = () => {
                       {(isStationAddress(bookingRoute.addresses.pickup) || isStationAddress(bookingRoute.addresses.dropoff)) && (
                         <div className="space-y-2">
                           <Label htmlFor="train-number" className="text-[#A1A1AA] text-sm">
-                            Numéro de train <span className="text-red-400">*</span>
+                            Numéro de train <span className="text-[#A1A1AA]">(optionnel)</span>
                           </Label>
                           <Input
                             id="train-number"
                             value={trainNumber}
                             onChange={(event) => setTrainNumber(event.target.value)}
                             placeholder="Ex : TGV 6612"
-                            required
                             className="bg-[#1E1E1E] border-white/10 focus:border-[#D4AF37]/50"
                             data-testid="train-number-input"
                           />
@@ -909,11 +905,7 @@ const BookingSection = () => {
                               <img
                                 src={cat.image}
                                 alt={cat.name}
-                                className={`absolute inset-0 h-full w-full object-center transition-transform duration-500 ${
-                                  cat.image === '/photo/lexus_es.webp'
-                                    ? 'object-contain scale-[0.88] hover:scale-[0.92]'
-                                    : 'object-cover hover:scale-105'
-                                }`}
+                                className="absolute inset-0 h-full w-full object-cover object-center transition-transform duration-500 hover:scale-105"
                               />
                               <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#141414]/60 via-[#141414]/10 to-transparent" />
                             </div>

@@ -194,5 +194,5 @@ export const getVehicleCategoryImageUrl = (categoryName, fallbackImageUrl = '') 
     return getPublicAssetUrl(presetImage);
   }
 
-  return getPublicAssetUrl('/photo/lexus_es.webp');
+  return getPublicAssetUrl('/photo/classe_c.png');
 };
