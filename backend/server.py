@@ -5914,7 +5914,7 @@ async def create_public_booking_checkout(booking_id: str, payload: PublicBooking
         idempotency_suffix = f"attempt-{booking.get('stripe_checkout_attempt', 1)}"
         session = stripe.checkout.Session.create(
             mode="payment",
-            automatic_payment_methods={"enabled": True},
+            payment_method_types=["card"],
             line_items=[{
                 "quantity": 1,
                 "price_data": {
@@ -8348,6 +8348,9 @@ async def update_landing_page_pricing(page_key: str, payload: LandingPagePricing
         or {card["key"] for card in document["fleet_cards"]} != {"Green", "Luxe", "Berline", "Van"}
     ):
         raise HTTPException(422, "Les quatre gammes Luxe doivent être renseignées.")
+    if page_key == "luxe":
+        fleet_cards = {card["key"]: card for card in document["fleet_cards"]}
+        fleet_cards["Berline"]["price"] = fleet_cards["Luxe"]["price"]
     await db.landing_page_pricing.update_one(
         {"key": page_key},
         {"$set": document},
@@ -8760,6 +8763,34 @@ def calculate_transfer_amount(
     )
 
 
+def synchronize_prestige_landing_estimates(
+    estimates: List[PriceEstimate],
+    landing_page: Optional[str],
+) -> List[PriceEstimate]:
+    if landing_page != "luxe":
+        return estimates
+
+    prestige = next(
+        (estimate for estimate in estimates if normalize_category_name(estimate.category_name) == "Luxe"),
+        None,
+    )
+    prestige_suv = next(
+        (estimate for estimate in estimates if normalize_category_name(estimate.category_name) == "Berline"),
+        None,
+    )
+    if not prestige or not prestige_suv:
+        return estimates
+
+    prestige_suv.base_price = prestige.base_price
+    prestige_suv.final_price = prestige.final_price
+    prestige_suv.min_fare = prestige.min_fare
+    prestige_suv.price_per_km = prestige.price_per_km
+    prestige_suv.pricing_basis = prestige.pricing_basis
+    prestige_suv.disposition_hours = prestige.disposition_hours
+    prestige_suv.rate_label = prestige.rate_label
+    return estimates
+
+
 async def get_landing_fixed_fares(page_key: str) -> dict:
     if page_key not in LANDING_PAGE_DEFAULTS:
         raise HTTPException(422, "Landing page de tarification invalide.")
@@ -8842,7 +8873,7 @@ async def calculate_price_estimates(
                 rate_label=rate_label + (" · aller-retour" if transfer_type == "retour" else ""),
             ))
 
-        return estimates
+        return synchronize_prestige_landing_estimates(estimates, landing_page)
 
     if distance_km <= 0:
         raise HTTPException(status_code=400, detail="La distance doit être positive")
@@ -8884,7 +8915,7 @@ async def calculate_price_estimates(
             ),
         ))
 
-    return estimates
+    return synchronize_prestige_landing_estimates(estimates, landing_page)
 
 
 @api_router.post("/estimate-price", response_model=List[PriceEstimate])
