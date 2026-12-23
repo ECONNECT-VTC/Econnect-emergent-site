@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import axios from 'axios';
 import {
   AirplaneTilt,
@@ -272,6 +272,7 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
   const [bookingLoading, setBookingLoading] = useState(false);
   const [error, setError] = useState('');
   const [confirmation, setConfirmation] = useState(null);
+  const submitQuoteRef = useRef(null);
   const consent = useBookingTerms();
 
   useEffect(() => {
@@ -393,8 +394,8 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
     || err?.message
     || fallback;
 
-  const submitQuote = async (event) => {
-    event.preventDefault();
+  const submitQuote = async (event, { scrollToResult = true } = {}) => {
+    event?.preventDefault();
     setError('');
     setConfirmation(null);
     if (!bookingRoute.geocoded || !routeSummary) {
@@ -454,7 +455,9 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
         throw new Error(`La gamme ${LUXE_CATEGORY_LABELS[preferredBackendName]} ne permet pas ${passengerCount} passager${passengerCount > 1 ? 's' : ''} et ${form.luggageCount} valise${Number(form.luggageCount) > 1 ? 's' : ''}.`);
       }
       setSelectedCategory((preferred || eligible[0])?.category_id || '');
-      document.getElementById('prix-vtc')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (scrollToResult) {
+        document.getElementById('prix-vtc')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
     } catch (err) {
       trackQuoteError('pricing_unavailable');
       setError(quoteError(err, 'Impossible de calculer le prix pour ce trajet.'));
@@ -462,6 +465,32 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
       setQuoteLoading(false);
     }
   };
+  submitQuoteRef.current = submitQuote;
+
+  useEffect(() => {
+    if (
+      variant !== 'luxe'
+      || !bookingRoute.geocoded
+      || !routeSummary
+      || bookingRoute.loading
+      || !preferredLuxeCategory
+    ) {
+      return undefined;
+    }
+
+    const timer = window.setTimeout(() => {
+      submitQuoteRef.current?.(null, { scrollToResult: false });
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [
+    bookingRoute.geocoded,
+    bookingRoute.loading,
+    form.luggageCount,
+    form.passengers,
+    preferredLuxeCategory,
+    routeSummary,
+    variant,
+  ]);
 
   const updateField = (event) => {
     const { name, value } = event.target;
@@ -811,7 +840,7 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
             {bookingRoute.error && <p role="alert" className="mt-4 text-sm text-red-300">{bookingRoute.error}</p>}
             {error && <p role="alert" className="mt-4 rounded-lg border border-red-400/30 bg-red-950/30 p-3 text-sm text-red-200">{error}</p>}
             <button type="submit" disabled={quoteLoading || bookingRoute.loading} className="mt-5 inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#D4AF37] to-[#F3D67A] px-5 font-bold text-[#080808] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60">
-              {quoteLoading ? 'Calcul en cours…' : 'Voir mon prix fixe'}
+              {quoteLoading ? 'Calcul automatique…' : variant === 'luxe' ? 'Recalculer le prix' : 'Voir mon prix fixe'}
               <ArrowRight size={20} weight="bold" />
             </button>
             <p className="mt-3 text-center text-xs text-[#8F8F8F]">Le prix est calculé ici avant tout contact.</p>

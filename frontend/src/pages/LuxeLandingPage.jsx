@@ -177,11 +177,7 @@ const LuxeLandingPage = () => {
                   <img
                     src={getPublicAssetUrl(vehicle.image)}
                     alt={vehicle.name}
-                    className={`h-full w-full object-contain transition duration-500 ${
-                      vehicle.image === '/photo/lexus_es.webp'
-                        ? 'scale-[0.88] group-hover:scale-[0.92]'
-                        : 'group-hover:scale-[1.03]'
-                    }`}
+                    className="h-full w-full object-contain transition duration-500 group-hover:scale-[1.03]"
                     loading="lazy"
                   />
                 </div>

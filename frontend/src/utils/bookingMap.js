@@ -18,17 +18,18 @@ const normalizeLocationText = (value) => String(value || '')
 export const getAddressTransportKind = (address) => {
   const label = normalizeLocationText(address?.label);
   const kind = normalizeLocationText(address?.kind).replace(/-/g, '_');
+  const isStreetAddress = /^(rue|avenue|boulevard|route|chemin|impasse|allee|allée|place|voie)\b/.test(label);
   const airportKinds = new Set(['airport', 'aerodrome', 'aeroway']);
   const stationKinds = new Set(['railway_station', 'train_station']);
   if (
     airportKinds.has(kind)
-    || /\b(aeroport|airport|cdg|orly|beauvais|roissy|charles de gaulle)\b/.test(label)
+    || (!isStreetAddress && /\b(aeroport|airport|cdg|orly|beauvais|roissy|charles de gaulle)\b/.test(label))
   ) {
     return 'airport';
   }
   if (
     stationKinds.has(kind)
-    || /\b(gare|train station|railway station|station ferroviaire)\b/.test(label)
+    || (!isStreetAddress && /\b(gare|train station|railway station|station ferroviaire)\b/.test(label))
   ) {
     return 'station';
   }
