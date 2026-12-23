@@ -5914,7 +5914,7 @@ async def create_public_booking_checkout(booking_id: str, payload: PublicBooking
         idempotency_suffix = f"attempt-{booking.get('stripe_checkout_attempt', 1)}"
         session = stripe.checkout.Session.create(
             mode="payment",
-            automatic_payment_methods={"enabled": True},
+            payment_method_types=["card"],
             line_items=[{
                 "quantity": 1,
                 "price_data": {

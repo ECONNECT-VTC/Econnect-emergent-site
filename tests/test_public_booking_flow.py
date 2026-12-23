@@ -235,7 +235,8 @@ def test_guest_checkout_uses_automatic_stripe_payment_methods():
         ))
 
     assert result.checkout_url == "https://checkout.stripe.test/guest"
-    assert create_session.call_args.kwargs["automatic_payment_methods"] == {"enabled": True}
+    assert create_session.call_args.kwargs["payment_method_types"] == ["card"]
+    assert "automatic_payment_methods" not in create_session.call_args.kwargs
     assert create_session.call_args.kwargs["metadata"]["payment_method"] == "cb"
     assert create_session.call_args.kwargs["metadata"]["payment_scope"] == "full"
     assert create_session.call_args.kwargs["line_items"][0]["price_data"]["unit_amount"] == 7000
