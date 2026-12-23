@@ -5,12 +5,12 @@ export const VEHICLE_CATEGORY_CONFIG = [
     backendName: 'Berline',
     displayName: 'Comfort Classique',
     translationKey: 'comfortClassique',
-    image: '/photo/classe_c.png',
+    image: '/photo/lexus_es.webp',
     passengers: 4,
     luggage: 4,
     hasWifi: true,
     order: 1,
-    startingPrice: '30€',
+    startingPrice: '55€',
   },
   {
     backendName: 'Green',
@@ -21,7 +21,7 @@ export const VEHICLE_CATEGORY_CONFIG = [
     luggage: 3,
     hasWifi: true,
     order: 2,
-    startingPrice: '55€',
+    startingPrice: '90€',
   },
   {
     backendName: 'Luxe',
@@ -32,7 +32,7 @@ export const VEHICLE_CATEGORY_CONFIG = [
     luggage: 3,
     hasWifi: true,
     order: 3,
-    startingPrice: '90€',
+    startingPrice: '70€',
   },
   {
     backendName: 'Van',
@@ -43,7 +43,7 @@ export const VEHICLE_CATEGORY_CONFIG = [
     luggage: 8,
     hasWifi: true,
     order: 4,
-    startingPrice: '70€',
+    startingPrice: '260€',
   },
 ];
 
@@ -72,13 +72,20 @@ export const DISPOSITION_SERVICE_CATEGORY_KEYS = VEHICLE_CATEGORY_CONFIG.map(
 
 const CATEGORY_ORDER = VEHICLE_CATEGORY_CONFIG.map(({ backendName }) => backendName);
 const CATEGORY_ORDER_SET = new Set(CATEGORY_ORDER);
+const LEGACY_CATEGORY_ALIASES = {
+  Berline: ['Comfort Classique', 'Confort Classique'],
+  Green: ['Comfort Premium', 'Confort Premium'],
+  Luxe: ['Prestige'],
+  Van: ['Van'],
+};
 const CATEGORY_ALIAS_MAP = Object.fromEntries(
   VEHICLE_CATEGORY_CONFIG.flatMap((category) => [
     [category.backendName.toLowerCase(), category.backendName],
     [category.displayName.toLowerCase(), category.backendName],
-    ...category.displayName.startsWith('Comfort ')
-      ? [[category.displayName.replace(/^Comfort/, 'Confort').toLowerCase(), category.backendName]]
-      : [],
+    ...(LEGACY_CATEGORY_ALIASES[category.backendName] || []).map((alias) => [
+      alias.toLowerCase(),
+      category.backendName,
+    ]),
   ])
 );
 
@@ -86,6 +93,10 @@ export const getCategoryDisplayName = (categoryName) =>
   CATEGORY_DISPLAY_NAMES[categoryName] || categoryName;
 
 export const getVehicleCategoryDisplayName = (category) => {
+  const canonicalName = getCategoryDisplayName(category?.name);
+  if (canonicalName && canonicalName !== category?.name) {
+    return canonicalName;
+  }
   const displayName = String(category?.display_name || '').trim();
   return displayName || getCategoryDisplayName(category?.name);
 };
@@ -183,5 +194,5 @@ export const getVehicleCategoryImageUrl = (categoryName, fallbackImageUrl = '') 
     return getPublicAssetUrl(presetImage);
   }
 
-  return getPublicAssetUrl('/photo/classe_c.png');
+  return getPublicAssetUrl('/photo/lexus_es.webp');
 };

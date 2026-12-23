@@ -8,7 +8,6 @@ import getPublicAssetUrl from '@/lib/publicAsset';
 import {
   VEHICLE_CATEGORY_CONFIG,
   findVehicleCategoryForPresentation,
-  getVehicleCategoryDisplayName,
 } from '@/utils/vehicleCategories';
 import API_URL from '@/config';
 
@@ -67,9 +66,7 @@ const FleetSection = () => {
         ...category,
         nameKey: category.translationKey,
         descKey: `${category.translationKey}Desc`,
-        publicName: category.adminCategory
-          ? getVehicleCategoryDisplayName(category.adminCategory)
-          : null,
+        publicName: category.displayName,
         publicDescription: String(category.adminCategory?.description || '').trim(),
         passengers: Number.isFinite(passengers) ? passengers : category.passengers,
         luggage: Number.isFinite(luggage) ? luggage : category.luggage,
@@ -117,8 +114,12 @@ const FleetSection = () => {
               <div className="relative h-44 overflow-hidden">
                 <img
                   src={getPublicAssetUrl(gamme.image)}
-                  alt={t(gamme.nameKey)}
-                  className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                  alt={gamme.displayName}
+                  className={`w-full h-full transition-transform duration-500 ${
+                    gamme.image === '/photo/lexus_es.webp'
+                      ? 'object-contain scale-[0.88] group-hover:scale-[0.92]'
+                      : 'object-cover group-hover:scale-105'
+                  }`}
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-[#1E1E1E] to-transparent opacity-60" />
                 <div className="absolute bottom-3 right-3 w-9 h-9 rounded-full bg-[#D4AF37]/20 flex items-center justify-center">

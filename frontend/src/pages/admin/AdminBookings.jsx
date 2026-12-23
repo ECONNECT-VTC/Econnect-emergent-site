@@ -33,6 +33,7 @@ import ReservationLocationFields from '@/components/ReservationLocationFields';
 import PassengerDetails, { passengerDetailsError } from '@/components/PassengerDetails';
 import ChargeDraftEditor from '@/components/ChargeDraftEditor';
 import { ArriveButton, WaitingTimer, RouteChangeNotice, AdminOperationReviews } from '@/components/BookingOperations';
+import { BookingDatePicker, BookingTimePicker } from '@/components/BookingDateTimePicker';
 
 const describeLoadFailure = (label, error) => `${label} : ${parseApiError(error, 'Erreur inconnue')}`;
 const canReplaceDriver = (booking) => statusEquals(booking?.status, 'ASSIGNED')
@@ -47,11 +48,6 @@ const formatAmount = (value) => `${normalizeAmount(value).toFixed(2)} €`;
 const isoPickupDate = (value) => {
   const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(value || ''));
   return match ? `${match[3]}-${match[2]}-${match[1]}` : '';
-};
-
-const displayPickupDate = (value) => {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || ''));
-  return match ? `${match[3]}/${match[2]}/${match[1]}` : value || '';
 };
 
 const getInitialCreateForm = () => ({
@@ -79,11 +75,14 @@ const getInitialCreateForm = () => ({
   payment_status: 'pending',
 });
 
-const TIME_SLOTS = Array.from({ length: 48 }, (_, i) => {
-  const hours = String(Math.floor(i / 2)).padStart(2, '0');
-  const minutes = i % 2 === 0 ? '00' : '30';
-  return `${hours}:${minutes}`;
-});
+const pickupDateObject = (value) => {
+  const iso = isoPickupDate(value);
+  return iso ? new Date(`${iso}T12:00:00`) : null;
+};
+
+const pickupDateValue = (date) => (
+  `${String(date.getDate()).padStart(2, '0')}/${String(date.getMonth() + 1).padStart(2, '0')}/${date.getFullYear()}`
+);
 
 const AdminBookings = () => {
   const { lang = 'fr' } = useParams();
@@ -1058,25 +1057,20 @@ const AdminBookings = () => {
               onBoostersChange={(value) => updateCreateField('booster_seat_count', value)} />
             <div>
               <p className="text-sm text-[#A1A1AA] mb-2">Date de prise en charge *</p>
-              <Input type="date" value={isoPickupDate(createForm.pickup_date)}
-                onChange={(event) => updateCreateField('pickup_date', displayPickupDate(event.target.value))}
-                className="bg-[#1E1E1E] border-white/10" />
+              <BookingDatePicker
+                value={pickupDateObject(createForm.pickup_date)}
+                onChange={(date) => updateCreateField('pickup_date', pickupDateValue(date))}
+              />
             </div>
             <div className="md:col-span-2">
               <ReservationLocationFields form={createForm} map={createMap} idPrefix="admin-create" />
             </div>
             <div>
               <p className="text-sm text-[#A1A1AA] mb-2">Heure de prise en charge *</p>
-              <Select value={createForm.pickup_time} onValueChange={(v) => updateCreateField('pickup_time', v)}>
-                <SelectTrigger className="bg-[#1E1E1E] border-white/10">
-                  <SelectValue placeholder="Choisir une heure" />
-                </SelectTrigger>
-                <SelectContent className="bg-[#1E1E1E] border-white/10 max-h-64">
-                  {TIME_SLOTS.map((slot) => (
-                    <SelectItem key={slot} value={slot}>{slot}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <BookingTimePicker
+                value={createForm.pickup_time}
+                onChange={(value) => updateCreateField('pickup_time', value)}
+              />
             </div>
             <div>
               <p className="text-sm text-[#A1A1AA] mb-2">Type de transfert *</p>
@@ -1125,7 +1119,11 @@ const AdminBookings = () => {
                   <img
                     src={getVehicleCategoryImageUrl(selectedCreateCategory.name, selectedCreateCategory.image_url)}
                     alt={getCategoryDisplayName(selectedCreateCategory.name)}
-                    className="h-14 w-20 rounded-md object-cover"
+                    className={`h-14 w-20 rounded-md ${
+                      getVehicleCategoryImageUrl(selectedCreateCategory.name, selectedCreateCategory.image_url).includes('lexus_es.webp')
+                        ? 'object-contain scale-[0.9]'
+                        : 'object-cover'
+                    }`}
                   />
                   <div className="text-sm">
                     <p className="font-medium text-white">{selectedCreateCategoryPresentation?.displayName || getCategoryDisplayName(selectedCreateCategory.name)}</p>
@@ -1407,13 +1405,17 @@ const AdminBookings = () => {
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <p className="text-sm text-[#A1A1AA] mb-2">Date</p>
-                <Input type="date" value={isoPickupDate(editForm.pickup_date)}
-                  onChange={(event) => setEditForm({ ...editForm, pickup_date: displayPickupDate(event.target.value) })}
-                  className="bg-[#1E1E1E] border-white/10" />
+                <BookingDatePicker
+                  value={pickupDateObject(editForm.pickup_date)}
+                  onChange={(date) => setEditForm({ ...editForm, pickup_date: pickupDateValue(date) })}
+                />
               </div>
               <div>
                 <p className="text-sm text-[#A1A1AA] mb-2">Heure</p>
-                <Input value={editForm.pickup_time || ''} onChange={(e) => setEditForm({ ...editForm, pickup_time: e.target.value })} className="bg-[#1E1E1E] border-white/10" placeholder="HH:MM" />
+                <BookingTimePicker
+                  value={editForm.pickup_time}
+                  onChange={(pickupTime) => setEditForm({ ...editForm, pickup_time: pickupTime })}
+                />
               </div>
             </div>
             <div>

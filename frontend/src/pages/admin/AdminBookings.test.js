@@ -6,7 +6,7 @@ import { fetchDrivingRoute, reverseAddress } from '@/utils/bookingMap';
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 let mockSearchParams = new URLSearchParams();
 const mockMaps = {};
-let lastAdminCalendarProps = null;
+let mockAdminCalendarProps = [];
 
 jest.mock('axios');
 jest.mock('@/config', () => 'http://api.test', { virtual: true });
@@ -64,7 +64,7 @@ jest.mock('@/components/ui/textarea', () => ({
 }), { virtual: true });
 jest.mock('@/components/ui/calendar', () => ({
   Calendar: (props) => {
-    lastAdminCalendarProps = props;
+    mockAdminCalendarProps.push(props);
     return <div data-testid="admin-calendar" />;
   },
 }), { virtual: true });
@@ -88,6 +88,8 @@ jest.mock('@/components/ui/select', () => {
   };
 }, { virtual: true });
 jest.mock('@phosphor-icons/react', () => ({
+  Calendar: () => null,
+  Clock: () => null,
   CalendarCheck: () => null,
   CarSimple: () => null,
   CheckCircle: () => null,
@@ -97,7 +99,7 @@ jest.mock('@phosphor-icons/react', () => ({
 }), { virtual: true });
 jest.mock('@/utils/vehicleCategories', () => ({
   getCategoryDisplayName: (value) => value,
-  getVehicleCategoryImageUrl: () => '/photo/classe_c.png',
+  getVehicleCategoryImageUrl: () => '/photo/lexus_es.webp',
   getVehicleCategoryPresentation: () => null,
   findPriceEstimateForCategory: () => null,
 }), { virtual: true });
@@ -138,6 +140,7 @@ describe('AdminBookings', () => {
   const route = { positions: [pickup.position, dropoff.position], distanceKm: 28.5, durationMinutes: 36 };
 
   beforeEach(() => {
+    mockAdminCalendarProps = [];
     mockSearchParams = new URLSearchParams();
     container = document.createElement('div');
     document.body.appendChild(container);
@@ -211,15 +214,16 @@ describe('AdminBookings', () => {
     await act(async () => {
       setInput('Nom du client *', 'Client Test');
       setInput('Email du client *', 'client@example.com');
-      setInput('Date de prise en charge *', '2026-11-10');
+      mockAdminCalendarProps[0].onSelect(new Date('2026-11-10T12:00:00'));
       setInput('Prix estimé (€)', '75');
       for (const [id, value] of [['admin-passengers-children', '1'], ['admin-passengers-infants', '1'], ['admin-passengers-boosters', '1']]) {
         const input = container.querySelector(`#${id}`);
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);
         input.dispatchEvent(new Event('input', { bubbles: true }));
       }
-      container.querySelector('[data-value="10:30"]').click();
     });
+    await act(async () => container.querySelector('[data-value="10"]').click());
+    await act(async () => container.querySelector('[data-value="30"]').click());
     await act(async () => container.querySelector('[data-testid="passenger-count-select"]').parentElement.querySelector('[data-value="4"]').click());
     await act(async () => container.querySelector('[data-testid="baby-seat-count-select"]').parentElement.querySelector('[data-value="1"]').click());
     expect(findButton('Créer la course').disabled).toBe(true);

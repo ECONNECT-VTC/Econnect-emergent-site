@@ -12,10 +12,10 @@ const Header = () => (
         <li className="dropdown">
           <span>Gamme ▼</span>
           <div className="dropdown-content">
-            <a href="#">Comfort Classique</a>
-            <a href="#">Comfort Premium</a>
-            <a href="#">Prestige</a>
-            <a href="#">Van</a>
+            <a href="/fr#gammes">Comfort Classique</a>
+            <a href="/fr#gammes">Comfort Premium</a>
+            <a href="/fr#gammes">Prestige</a>
+            <a href="/fr#gammes">Van</a>
           </div>
         </li>
         <li><Link to="/about">À propos</Link></li>
