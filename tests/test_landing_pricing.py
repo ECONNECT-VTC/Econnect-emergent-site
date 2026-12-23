@@ -68,6 +68,16 @@ def test_paris_cdg_fare_in_both_directions(pickup, dropoff, category, expected):
     assert _fare("airport", pickup, dropoff, category) == expected
 
 
+@pytest.mark.parametrize("category,expected", [("Berline", 203.2), ("Van", 235)])
+def test_luxe_landing_uses_its_own_paris_cdg_fares(category, expected):
+    assert _fare("luxe", "paris", "cdg", category) == expected
+
+
+def test_luxe_landing_does_not_replace_other_landing_defaults():
+    assert LANDING_PAGE_DEFAULTS["luxe"]["price_cards"][0]["price"] == "203,20 €"
+    assert LANDING_PAGE_DEFAULTS["airport"]["price_cards"][1]["price"] == "70 €"
+
+
 @pytest.mark.parametrize("category,expected", [("Berline", 70), ("Van", 110)])
 @pytest.mark.parametrize(
     "pickup,dropoff",

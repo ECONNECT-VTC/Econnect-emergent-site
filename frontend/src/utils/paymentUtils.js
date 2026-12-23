@@ -2,6 +2,7 @@ export const PAYMENT_METHOD_OPTIONS = [
   { value: 'cb', label: 'Carte bancaire' },
   { value: 'virement', label: 'Virement bancaire' },
   { value: 'cash', label: 'Espèces' },
+  { value: 'tpe', label: 'TPE au chauffeur' },
   { value: 'invoice', label: 'Sur facture' },
 ];
 
@@ -20,6 +21,7 @@ export const normalizePaymentMethod = (value) => {
 
   if (raw.includes('cb') || raw.includes('carte') || raw.includes('card') || raw.includes('bleue')) return 'cb';
   if (raw.includes('cash') || raw.includes('espece') || raw.includes('especes')) return 'cash';
+  if (raw.includes('tpe') || raw.includes('terminal')) return 'tpe';
   if (raw.includes('virement') || raw.includes('transfer')) return 'virement';
   if (raw.includes('invoice') || raw.includes('facture')) return 'invoice';
   return '';

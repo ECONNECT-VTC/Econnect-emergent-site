@@ -16,8 +16,7 @@ export default function BookingTermsAcceptance({ consent, lang = 'fr' }) {
         <input type="checkbox" checked={consent.accepted} onChange={(event) => consent.setAccepted(event.target.checked)}
           required className="mt-1 accent-[#D4AF37]" data-testid="booking-terms-acceptance" />
         <span>J’ai lu et j’accepte les <a href={href} target="_blank" rel="noopener noreferrer"
-          className="text-[#D4AF37] underline">conditions générales de vente et de transport</a>
-          {' '}(version {consent.terms.version}).</span>
+          className="text-[#D4AF37] underline">conditions générales de vente et de transport</a>.</span>
       </label>
     </div>
   );

@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { addressesFromBooking, bookingCoordinates, fetchDrivingRoute, reverseAddress, searchAddresses } from './bookingMap';
+import { addressesFromBooking, bookingCoordinates, fetchDrivingRoute, getAddressTransportKind, reverseAddress, searchAddresses } from './bookingMap';
 
 jest.mock('axios');
 const pickup = { label: 'Paris', position: [48.85, 2.35] };
@@ -54,6 +54,12 @@ it('preserves geocoder postcodes in booking pricing coordinates', () => {
     dropoff_address: dropoff.label,
     ...bookingCoordinates(addresses),
   })).toEqual(addresses);
+});
+
+it('only requests transport details for actual airport or railway addresses', () => {
+  expect(getAddressTransportKind({ label: '12 Rue de Paris, 75008 Paris', kind: 'station' })).toBeNull();
+  expect(getAddressTransportKind({ label: 'Gare de Lyon, Paris', kind: 'train_station' })).toBe('station');
+  expect(getAddressTransportKind({ label: 'Aéroport Charles de Gaulle, Roissy', kind: 'airport' })).toBe('airport');
 });
 
 it('converts driving metres/seconds and route geometry for map and pricing', async () => {

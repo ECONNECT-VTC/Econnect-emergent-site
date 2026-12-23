@@ -27,7 +27,7 @@ import useBookingRoute from '@/hooks/useBookingRoute';
 import useBookingTerms from '@/hooks/useBookingTerms';
 import BookingTermsAcceptance from './BookingTermsAcceptance';
 import { parseApiError } from '@/utils/apiErrors';
-import { bookingCoordinates } from '@/utils/bookingMap';
+import { bookingCoordinates, getAddressTransportKind } from '@/utils/bookingMap';
 import { PremiumWifiIcon } from './VehicleFeatureBadges';
 import PassengerDetails, { normalizePassengerCount, passengerDetailsError } from './PassengerDetails';
 import { useLanguage } from '@/contexts/LanguageContext';
@@ -65,16 +65,13 @@ const VEHICLE_CATEGORIES = VEHICLE_CATEGORY_CONFIG.map((category) => ({
 
 const BOOKING_PANEL_MIN_HEIGHT_CLASSES = 'min-h-[43.75rem] sm:min-h-[50rem] lg:min-h-[42.5rem]';
 const VEHICLE_CARD_IMAGE_BG_CLASS = 'bg-[#141414]';
-const isAirportAddress = (address) => {
-  const normalized = `${address?.label || ''} ${address?.kind || ''}`.toLowerCase();
-  return ['aéroport', 'aeroport', 'airport', 'cdg', 'orly', 'beauvais', 'roissy', 'terminal']
-    .some((term) => normalized.includes(term));
+const startOfToday = () => {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  return today;
 };
-
-const isStationAddress = (address) => {
-  const normalized = `${address?.label || ''} ${address?.kind || ''}`.toLowerCase();
-  return ['gare', 'station', 'railway', 'train_station'].some((term) => normalized.includes(term));
-};
+const isAirportAddress = (address) => getAddressTransportKind(address) === 'airport';
+const isStationAddress = (address) => getAddressTransportKind(address) === 'station';
 
 const BookingSection = () => {
   const navigate = useNavigate();
@@ -86,6 +83,7 @@ const BookingSection = () => {
   const refreshConsentAfterError = consent.refreshAfterError;
   const [step, setStep] = useState(1);
   const [date, setDate] = useState();
+  const [datePickerOpen, setDatePickerOpen] = useState(false);
   const [pickup, setPickup] = useState('');
   const [dropoff, setDropoff] = useState('');
   const [time, setTime] = useState('');
@@ -677,7 +675,7 @@ const BookingSection = () => {
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                       <div className="space-y-2">
                         <Label htmlFor="date" className="text-[#A1A1AA] text-sm">{t('datePriseEnCharge')}</Label>
-                        <Popover>
+                        <Popover open={datePickerOpen} onOpenChange={setDatePickerOpen}>
                           <PopoverTrigger asChild>
                             <Button
                               variant="outline"
@@ -694,8 +692,10 @@ const BookingSection = () => {
                               selected={date}
                               onSelect={(value) => {
                                 setDate(value);
+                                if (value) setDatePickerOpen(false);
                                 if (value && time) trackDateSelected();
                               }}
+                              disabled={{ before: startOfToday() }}
                               initialFocus
                               className="bg-[#1E1E1E]"
                               data-testid="calendar"
@@ -1049,7 +1049,7 @@ const BookingSection = () => {
                     <Button
                       type="submit"
                       disabled={!selectedCategory || !estimatedPrice || estimatingPrice || loadingDispositionPrices}
-                      className="flex-1 bg-[#D4AF37] hover:bg-[#F0C74A] text-[#0A0A0A] font-semibold py-6 text-lg transition-all duration-300 hover:scale-[1.02] disabled:opacity-50 disabled:cursor-not-allowed"
+                      className="flex-1 bg-[#B99136] hover:bg-[#C9A86A] text-white font-semibold py-6 text-lg transition-all duration-300 hover:scale-[1.02] disabled:opacity-50 disabled:cursor-not-allowed"
                       data-testid="continue-booking-step-3"
                     >
                       Réserver · {displayedVehicleCategories.find((category) => category.id === selectedCategory)?.name || 'Véhicule'} · {estimatedPrice != null ? `${estimatedPrice.toFixed(2)}€ TTC` : 'Prix en cours'}

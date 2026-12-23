@@ -138,7 +138,7 @@ describe('BookingSection', () => {
     container.remove();
   });
 
-  it('allows selecting past dates on the public booking calendar', async () => {
+  it('disables past dates on the public booking calendar', async () => {
     mockReadBookingCheckoutDraft.mockReturnValue(null);
 
     await act(async () => {
@@ -150,7 +150,7 @@ describe('BookingSection', () => {
       await Promise.resolve();
     });
 
-    expect(lastCalendarProps?.disabled).toBeUndefined();
+    expect(lastCalendarProps?.disabled?.before).toBeInstanceOf(Date);
   });
 
   it('shows guest confirmation contact fields instead of requiring authentication or a deposit', async () => {

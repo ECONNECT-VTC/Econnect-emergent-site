@@ -1,8 +1,12 @@
+import asyncio
 import os
 import sys
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
+
+import pytest
+from fastapi import HTTPException
 
 os.environ.setdefault("MONGO_URL", "mongodb://localhost:27017")
 os.environ.setdefault("DB_NAME", "test")
@@ -185,7 +189,8 @@ def test_guest_can_defer_payment_to_driver_or_invoice():
     )
     fake_db = SimpleNamespace(bookings=bookings)
 
-    with patch.object(server, "db", fake_db):
+    with patch.object(server, "db", fake_db), \
+         patch.object(server, "send_public_booking_confirmation", AsyncMock(return_value=True)):
         result = asyncio.run(server.choose_public_payment_method(
             "guest-booking-1",
             server.PublicPaymentMethodRequest(payment_method="invoice"),
@@ -194,6 +199,23 @@ def test_guest_can_defer_payment_to_driver_or_invoice():
     assert result.payment_method == "invoice"
     assert result.payment_mode == "deferred"
     assert bookings.update_one.await_args.args[1]["$set"]["payment_method"] == "invoice"
+
+
+def test_payment_method_cannot_change_during_an_existing_checkout_session():
+    booking = _booking_document(stripe_checkout_session_id="cs_open")
+    bookings = SimpleNamespace(
+        find_one=AsyncMock(return_value=booking),
+        update_one=AsyncMock(),
+    )
+    with patch.object(server, "db", SimpleNamespace(bookings=bookings)):
+        with pytest.raises(HTTPException) as caught:
+            asyncio.run(server.choose_public_payment_method(
+                "guest-booking-1",
+                server.PublicPaymentMethodRequest(payment_method="tpe"),
+            ))
+
+    assert caught.value.status_code == 409
+    bookings.update_one.assert_not_awaited()
 
 
 def test_guest_checkout_uses_automatic_stripe_payment_methods():
@@ -215,6 +237,57 @@ def test_guest_checkout_uses_automatic_stripe_payment_methods():
     assert result.checkout_url == "https://checkout.stripe.test/guest"
     assert create_session.call_args.kwargs["automatic_payment_methods"] == {"enabled": True}
     assert create_session.call_args.kwargs["metadata"]["payment_method"] == "cb"
+    assert create_session.call_args.kwargs["metadata"]["payment_scope"] == "full"
+    assert create_session.call_args.kwargs["line_items"][0]["price_data"]["unit_amount"] == 7000
+
+
+def test_tpe_guest_checkout_charges_only_twenty_percent_deposit():
+    booking = _booking_document(payment_method="tpe")
+    bookings = SimpleNamespace(
+        find_one=AsyncMock(return_value=booking),
+        update_one=AsyncMock(),
+    )
+    with patch.object(server, "db", SimpleNamespace(bookings=bookings)), \
+         patch.object(server, "_ensure_stripe_configured"), \
+         patch.object(server.stripe.checkout.Session, "create", return_value={
+             "id": "cs_deposit", "url": "https://checkout.stripe.test/deposit",
+         }) as create_session:
+        asyncio.run(server.create_public_booking_checkout(
+            "guest-booking-1",
+            server.PublicBookingCheckoutRequest(),
+        ))
+
+    session = create_session.call_args.kwargs
+    assert session["line_items"][0]["price_data"]["unit_amount"] == 1400
+    assert session["metadata"]["payment_method"] == "tpe"
+    assert session["metadata"]["payment_scope"] == "deposit"
+    assert "Acompte 20 %" in session["line_items"][0]["price_data"]["product_data"]["name"]
+
+
+def test_transport_detection_ignores_generic_station_metadata():
+    assert server.booking_location_is("12 rue de Paris, 75008", "station", "station") is False
+    assert server.booking_location_is("Gare de Lyon, Paris", "train_station", "station") is True
+    assert server.booking_location_is("Aéroport Charles de Gaulle", "airport", "airport") is True
+
+
+def test_client_notification_retries_through_smtp_when_brevo_fails():
+    with patch.dict(os.environ, {
+        "SMTP_HOST": "smtp.example.test",
+        "SMTP_PORT": "465",
+        "SMTP_USERNAME": "sender@example.com",
+        "SMTP_PASSWORD": "test",
+        "SMTP_FROM_EMAIL": "reservation@example.com",
+    }), patch.object(server, "send_brevo_transactional_email", AsyncMock(return_value=False)), \
+         patch.object(server, "_send_smtp_message") as send_smtp:
+        sent = asyncio.run(server.send_notification_email(
+            "client@example.com",
+            "Réservation confirmée",
+            "<p>Confirmation</p>",
+        ))
+
+    assert sent is True
+    assert send_smtp.call_args.args[0]["To"] == "client@example.com"
+    assert send_smtp.call_args.args[0]["From"] == "reservation@example.com"
 
 
 def test_email_activation_claims_matching_guest_bookings():
@@ -281,4 +354,3 @@ def test_email_activation_code_uses_the_same_secure_account_activation():
         ))
     assert result["email"] == "jean@example.com"
     assert tokens.find_one.await_args.args[0]["code_hash"] == server._hash_verification_token("123456")
-import asyncio
