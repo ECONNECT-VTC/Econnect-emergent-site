@@ -25,14 +25,14 @@ const fleet = [
     details: '3 passagers · 3 bagages',
     description: 'Berline élégante, silence, 100 % électrique pour l’EQS.',
     price: 'À partir de 203,20 €',
-    image: '/photo/lexus_es.webp',
+    image: '/photo/classe_c.png',
   },
   {
     backendName: 'Luxe',
     name: 'Classe S',
     details: '3 passagers · 3 bagages',
     description: 'Le haut de gamme Mercedes pour vos trajets les plus exigeants.',
-    price: 'À partir de 203,20 €',
+    price: 'À partir de 260 €',
     image: '/photo/classe_s.webp',
   },
   {
@@ -174,7 +174,16 @@ const LuxeLandingPage = () => {
             {fleet.map((vehicle) => (
               <article key={vehicle.name} className="group">
                 <div className="aspect-[4/3] overflow-hidden bg-[#111]">
-                  <img src={getPublicAssetUrl(vehicle.image)} alt={vehicle.name} className="h-full w-full object-contain transition duration-500 group-hover:scale-[1.03]" loading="lazy" />
+                  <img
+                    src={getPublicAssetUrl(vehicle.image)}
+                    alt={vehicle.name}
+                    className={`h-full w-full object-contain transition duration-500 ${
+                      vehicle.image === '/photo/lexus_es.webp'
+                        ? 'scale-[0.88] group-hover:scale-[0.92]'
+                        : 'group-hover:scale-[1.03]'
+                    }`}
+                    loading="lazy"
+                  />
                 </div>
                 <div className="border-l border-[#D4AF37]/45 pl-5 pt-5">
                   <h3 className="text-2xl">{vehicle.name}</h3>
