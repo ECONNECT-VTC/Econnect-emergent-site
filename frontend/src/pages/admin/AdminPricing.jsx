@@ -549,11 +549,7 @@ const AdminPricing = () => {
                     <img
                       src={getVehicleCategoryImageUrl(category.name, category.image_url)}
                       alt={getVehicleCategoryDisplayName(category)}
-                      className={`w-full h-full ${
-                        getVehicleCategoryImageUrl(category.name, category.image_url).includes('lexus_es.webp')
-                          ? 'object-contain scale-[0.88]'
-                          : 'object-cover'
-                      }`}
+                      className="w-full h-full object-cover"
                     />
                   </div>
                   <div className="p-6">
@@ -623,11 +619,7 @@ const AdminPricing = () => {
                       <img
                         src={getVehicleCategoryImageUrl(catName, categoriesByName[catName]?.image_url)}
                         alt={getCategoryDisplayName(catName)}
-                        className={`w-full h-full ${
-                          getVehicleCategoryImageUrl(catName, categoriesByName[catName]?.image_url).includes('lexus_es.webp')
-                            ? 'object-contain scale-[0.88]'
-                            : 'object-cover'
-                        }`}
+                        className="w-full h-full object-cover"
                       />
                     </div>
                     <div className="p-4">

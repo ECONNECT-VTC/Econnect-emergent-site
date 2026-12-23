@@ -5404,7 +5404,7 @@ def _build_client_booking_doc(
         "status": "DRAFT",
         "payment_status": "pending",
         "payment_method": payment_method,
-        "payment_mode": "deposit" if payment_method in {"virement", "cash"} else "immediate",
+        "payment_mode": "deposit" if payment_method in {"virement", "cash", "tpe"} else "immediate",
         "payment_completed_at": None,
         "stripe_checkout_session_id": None,
         "stripe_payment_intent_id": None,
@@ -5678,25 +5678,6 @@ async def _prepare_public_booking(
     _validate_public_pickup_schedule(booking.pickup_date, booking.pickup_time)
     if not booking.vehicle_category_id:
         raise HTTPException(status_code=422, detail="Sélectionnez une gamme de véhicule.")
-    airport_related = any(
-        booking_location_is(address, kind, "airport")
-        for address, kind in (
-            (booking.pickup_address, booking.pickup_location_kind),
-            (booking.dropoff_address, booking.dropoff_location_kind),
-        )
-    )
-    station_related = any(
-        booking_location_is(address, kind, "station")
-        for address, kind in (
-            (booking.pickup_address, booking.pickup_location_kind),
-            (booking.dropoff_address, booking.dropoff_location_kind),
-        )
-    )
-    if airport_related and not booking.flight_number:
-        raise HTTPException(status_code=422, detail="Le numéro de vol est requis pour un trajet aéroport.")
-    if station_related and not booking.train_number:
-        raise HTTPException(status_code=422, detail="Le numéro de train est requis pour une prise en charge en gare.")
-
     route = await calculate_map_route(MapRouteRequest(
         pickup=MapPosition(lat=booking.pickup_lat, lng=booking.pickup_lng),
         dropoff=MapPosition(lat=booking.dropoff_lat, lng=booking.dropoff_lng),
@@ -8249,24 +8230,24 @@ LANDING_PAGE_DEFAULTS = {
     "luxe": {
         "key": "luxe",
         "highlighted_title": "L’excellence du chauffeur privé",
-        "description": "Classe E / EQS, Classe S, Classe V - Vito et SUV Prestige. Prix fixe, chauffeur en costume et suivi de vol.",
-        "seo_title": "Chauffeur Privé Luxe Paris | Classe E, Classe S, Classe V, SUV Prestige - Econnect VTC",
-        "seo_description": "Chauffeur privé luxe à Paris. Classe E / EQS, Classe S, Classe V - Vito, SUV Prestige Range Rover. Transfert aéroport VIP, business, mariage et mise à disposition.",
+        "description": "Comfort Classique, Comfort Premium, Prestige et Van. Prix fixe, chauffeur en costume et suivi de vol.",
+        "seo_title": "Chauffeur Privé Luxe Paris | Comfort, Prestige et Van - Econnect VTC",
+        "seo_description": "Chauffeur privé luxe à Paris avec les gammes Comfort Classique, Comfort Premium, Prestige et Van. Transfert aéroport VIP, business, mariage et mise à disposition.",
         "price_cards": [
             {
                 "route": "Paris ↔ CDG",
                 "price": "203,20 €",
-                "detail": "Classe S : 260 € · Van 7 places : 235 € · SUV Prestige : 260 €",
+                "detail": "Comfort Premium : 203,20 € · Prestige : 260 € · Van 7 places : 235 €",
             },
             {
                 "route": "Paris ↔ Orly",
                 "price": "189 €",
-                "detail": "Classe S : 245 € · Van 7 places : 220 € · SUV Prestige : 245 €",
+                "detail": "Comfort Premium : 189 € · Prestige : 245 € · Van 7 places : 220 €",
             },
             {
                 "route": "Paris ↔ Disneyland",
                 "price": "219 €",
-                "detail": "Classe S : 275 € · Van 7 places : 250 € · SUV Prestige : 275 €",
+                "detail": "Comfort Premium : 219 € · Prestige : 275 € · Van 7 places : 250 €",
             },
         ],
     },
@@ -8280,29 +8261,22 @@ async def get_landing_page_pricing(page_key: str) -> dict:
     page = LandingPagePricing(**{**default, **(stored or {})}).model_dump()
     if page_key == "luxe":
         for card, default_card in zip(page["price_cards"], default["price_cards"]):
-            if not re.search(r"classe\s+s\s*:", card["detail"], re.IGNORECASE):
-                card["detail"] = f"Classe S : {card['price']} · {card['detail']}"
-            if not re.search(r"suv\s+prestige\s*:", card["detail"], re.IGNORECASE):
-                suv_match = re.search(
-                    r"suv\s+prestige\s*:\s*(\d+(?:[.,]\d+)?\s*€)",
+            if not re.search(r"(?:comfort\s+premium|classe\s+s)\s*:", card["detail"], re.IGNORECASE):
+                comfort_match = re.search(
+                    r"comfort\s+premium\s*:\s*(\d+(?:[.,]\d+)?\s*€)",
                     default_card["detail"],
                     re.IGNORECASE,
                 )
-                if suv_match:
-                    card["detail"] = f"{card['detail']} · SUV Prestige : {suv_match.group(1)}"
-            suv_amount = re.search(
-                r"suv\s+prestige\s*:\s*(\d+(?:[.,]\d+)?\s*€)",
-                card["detail"],
-                re.IGNORECASE,
-            )
-            if suv_amount:
-                card["detail"] = re.sub(
-                    r"classe\s+s\s*:\s*(?:\d+(?:[.,]\d+)?)\s*€",
-                    f"Classe S : {suv_amount.group(1)}",
-                    card["detail"],
-                    count=1,
-                    flags=re.IGNORECASE,
+                if comfort_match:
+                    card["detail"] = f"Comfort Premium : {comfort_match.group(1)} · {card['detail']}"
+            if not re.search(r"(?:suv\s+)?prestige\s*:", card["detail"], re.IGNORECASE):
+                prestige_match = re.search(
+                    r"prestige\s*:\s*(\d+(?:[.,]\d+)?\s*€)",
+                    default_card["detail"],
+                    re.IGNORECASE,
                 )
+                if prestige_match:
+                    card["detail"] = f"{card['detail']} · Prestige : {prestige_match.group(1)}"
         build_landing_fixed_fares(page, strict=True)
         return page
     return render_landing_page_fares(page, await get_fixed_transfer_fares())
@@ -8566,22 +8540,26 @@ def build_landing_fixed_fares(page: dict, strict: bool = False) -> dict:
             if van_price > 0:
                 category_fares["Van"] = van_price
 
-        suv_match = re.search(
-            r"suv\s+prestige\s*:\s*(\d+(?:[.,]\d+)?)\s*€",
+        comfort_match = re.search(
+            r"(?:comfort\s+premium|classe\s+s)\s*:\s*(\d+(?:[.,]\d+)?)\s*€",
             card["detail"],
             re.IGNORECASE,
         )
-        suv_price = None
-        if suv_match:
-            suv_price = float(suv_match.group(1).replace(",", "."))
+        prestige_match = re.search(
+            r"(?:^|·\s*)(?:suv\s+)?prestige\s*:\s*(\d+(?:[.,]\d+)?)\s*€",
+            card["detail"],
+            re.IGNORECASE,
+        )
 
         if page.get("key") == "luxe":
-            comfort_premium_price = category_fares.pop("Berline", None)
-            if comfort_premium_price is not None:
-                category_fares["Green"] = comfort_premium_price
-            if suv_price is not None and suv_price > 0:
-                category_fares["Berline"] = suv_price
-                category_fares["Luxe"] = suv_price
+            if comfort_match:
+                comfort_price = float(comfort_match.group(1).replace(",", "."))
+                if comfort_price > 0:
+                    category_fares["Green"] = comfort_price
+            if prestige_match:
+                prestige_price = float(prestige_match.group(1).replace(",", "."))
+                if prestige_price > 0:
+                    category_fares["Luxe"] = prestige_price
 
         required_categories = (
             {"Berline", "Luxe", "Van", "Green"}

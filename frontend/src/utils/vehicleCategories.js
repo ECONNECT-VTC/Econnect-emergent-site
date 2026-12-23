@@ -5,7 +5,7 @@ export const VEHICLE_CATEGORY_CONFIG = [
     backendName: 'Berline',
     displayName: 'Comfort Classique',
     translationKey: 'comfortClassique',
-    image: '/photo/lexus_es.webp',
+    image: '/photo/classe_c.png',
     passengers: 4,
     luggage: 4,
     hasWifi: true,
@@ -194,5 +194,5 @@ export const getVehicleCategoryImageUrl = (categoryName, fallbackImageUrl = '') 
     return getPublicAssetUrl(presetImage);
   }
 
-  return getPublicAssetUrl('/photo/lexus_es.webp');
+  return getPublicAssetUrl('/photo/classe_c.png');
 };
