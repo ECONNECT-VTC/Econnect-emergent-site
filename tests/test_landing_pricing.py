@@ -79,6 +79,9 @@ def test_luxe_landing_uses_its_own_paris_cdg_fares(category, expected):
 def test_luxe_landing_does_not_replace_other_landing_defaults():
     assert LANDING_PAGE_DEFAULTS["luxe"]["price_cards"][0]["price"] == "260 €"
     assert LANDING_PAGE_DEFAULTS["airport"]["price_cards"][1]["price"] == "70 €"
+    assert {card["key"] for card in LANDING_PAGE_DEFAULTS["luxe"]["fleet_cards"]} == {
+        "Green", "Luxe", "Berline", "Van",
+    }
 
 
 def test_landing_van_price_accepts_the_admin_luggage_capacity_label():
