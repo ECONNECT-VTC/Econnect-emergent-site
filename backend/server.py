@@ -8230,23 +8230,23 @@ LANDING_PAGE_DEFAULTS = {
     "luxe": {
         "key": "luxe",
         "highlighted_title": "L’excellence du chauffeur privé",
-        "description": "Comfort Classique, Comfort Premium, Prestige et Van. Prix fixe, chauffeur en costume et suivi de vol.",
-        "seo_title": "Chauffeur Privé Luxe Paris | Comfort, Prestige et Van - Econnect VTC",
-        "seo_description": "Chauffeur privé luxe à Paris avec les gammes Comfort Classique, Comfort Premium, Prestige et Van. Transfert aéroport VIP, business, mariage et mise à disposition.",
+        "description": "Comfort Premium, Prestige, Prestige SUV et Van. Prix fixe, chauffeur en costume et suivi de vol.",
+        "seo_title": "Chauffeur Privé Luxe Paris | Comfort, Prestige, SUV et Van - Econnect VTC",
+        "seo_description": "Chauffeur privé luxe à Paris avec les gammes Comfort Premium, Prestige, Prestige SUV et Van. Transfert aéroport VIP, business, mariage et mise à disposition.",
         "price_cards": [
             {
                 "route": "Paris ↔ CDG",
-                "price": "203,20 €",
+                "price": "260 €",
                 "detail": "Comfort Premium : 203,20 € · Prestige : 260 € · Van 7 places : 235 €",
             },
             {
                 "route": "Paris ↔ Orly",
-                "price": "189 €",
+                "price": "245 €",
                 "detail": "Comfort Premium : 189 € · Prestige : 245 € · Van 7 places : 220 €",
             },
             {
                 "route": "Paris ↔ Disneyland",
-                "price": "219 €",
+                "price": "275 €",
                 "detail": "Comfort Premium : 219 € · Prestige : 275 € · Van 7 places : 250 €",
             },
         ],

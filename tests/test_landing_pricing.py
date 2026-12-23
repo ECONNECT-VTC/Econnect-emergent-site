@@ -70,14 +70,14 @@ def test_paris_cdg_fare_in_both_directions(pickup, dropoff, category, expected):
 
 @pytest.mark.parametrize(
     "category,expected",
-    [("Berline", 203.2), ("Green", 203.2), ("Luxe", 260), ("Van", 235)],
+    [("Green", 203.2), ("Luxe", 260), ("Berline", 260), ("Van", 235)],
 )
 def test_luxe_landing_uses_its_own_paris_cdg_fares(category, expected):
     assert _fare("luxe", "paris", "cdg", category) == expected
 
 
 def test_luxe_landing_does_not_replace_other_landing_defaults():
-    assert LANDING_PAGE_DEFAULTS["luxe"]["price_cards"][0]["price"] == "203,20 €"
+    assert LANDING_PAGE_DEFAULTS["luxe"]["price_cards"][0]["price"] == "260 €"
     assert LANDING_PAGE_DEFAULTS["airport"]["price_cards"][1]["price"] == "70 €"
 
 
@@ -89,7 +89,7 @@ def test_landing_van_price_accepts_the_admin_luggage_capacity_label():
     assert fares[frozenset(("paris", "cdg"))]["Van"] == 235
     assert fares[frozenset(("paris", "cdg"))]["Luxe"] == 260
     assert fares[frozenset(("paris", "cdg"))]["Green"] == 203.2
-    assert fares[frozenset(("paris", "cdg"))]["Berline"] == 203.2
+    assert fares[frozenset(("paris", "cdg"))]["Berline"] == 260
     assert fares[frozenset(("paris", "cdg"))]["Green"] == 203.2
 
 

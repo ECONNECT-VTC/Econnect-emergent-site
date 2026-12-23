@@ -20,18 +20,10 @@ import { trackPhoneClick, trackWhatsAppClick } from '@/utils/googleAds';
 
 const fleet = [
   {
-    backendName: 'Berline',
-    name: 'Comfort Classique',
-    details: '4 passagers · 4 bagages',
-    description: 'Berline élégante et confortable, parfaite pour vos trajets quotidiens.',
-    price: 'À partir de 203,20 €',
-    image: '/photo/classe_c.png',
-  },
-  {
     backendName: 'Green',
     name: 'Comfort Premium',
     details: '3 passagers · 3 bagages',
-    description: 'Berline premium avec finitions haut de gamme et confort renforcé.',
+    description: 'Mercedes Classe E, confort premium et finitions haut de gamme.',
     price: 'À partir de 203,20 €',
     image: '/photo/classe_c.png',
   },
@@ -39,9 +31,17 @@ const fleet = [
     backendName: 'Luxe',
     name: 'Prestige',
     details: '3 passagers · 3 bagages',
-    description: 'Mercedes Classe S pour vos arrivées et rendez-vous les plus importants.',
+    description: 'Mercedes Classe S pour vos arrivées et rendez-vous importants.',
     price: 'À partir de 260 €',
     image: '/photo/classe_s.webp',
+  },
+  {
+    backendName: 'Berline',
+    name: 'Prestige SUV',
+    details: '4 passagers · 4 bagages',
+    description: 'Range Rover, une présence premium avec espace et confort.',
+    price: 'À partir de 260 €',
+    image: '/photo/Range_rover.png',
   },
   {
     backendName: 'Van',
@@ -75,7 +75,7 @@ const faqs = [
 ];
 
 const fallbackPrices = [
-  { route: 'Paris ↔ CDG', price: '203,20 €', detail: 'Comfort Classique · Van dès 235 €' },
+  { route: 'Paris ↔ CDG', price: '260 €', detail: 'Prestige / Prestige SUV · Van dès 235 €' },
   { route: 'Paris ↔ Orly', price: '189 €', detail: 'Prix fixe · attente aéroport incluse' },
   { route: 'Paris ↔ Disneyland', price: '219 €', detail: 'Prix fixe aller simple' },
 ];
@@ -103,7 +103,7 @@ const LuxeLandingPage = () => {
     `https://wa.me/${WHATSAPP_PHONE}?text=${encodeURIComponent(message)}`
   );
 
-  const scrollToBooking = (category = 'Berline') => {
+  const scrollToBooking = (category = 'Green') => {
     window.dispatchEvent(new CustomEvent('econnect:luxe-category', { detail: { category } }));
     document.getElementById('reservation-luxe')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
@@ -137,10 +137,10 @@ const LuxeLandingPage = () => {
           <p className="text-xs font-medium uppercase tracking-[0.35em] text-[#D4AF37] sm:text-sm">Paris · Île-de-France · International</p>
           <h1 className="mt-5 max-w-4xl font-serif text-4xl leading-[1.02] sm:text-6xl lg:text-7xl">Chauffeur Privé Luxe à Paris</h1>
           <p className="mt-6 max-w-3xl text-base font-light leading-relaxed text-[#E5E0D8] sm:text-xl">
-            Comfort Classique · Comfort Premium · Prestige · Van. Discrétion, ponctualité, confort absolu.
+            Comfort Premium · Prestige · Prestige SUV · Van. Discrétion, ponctualité, confort absolu.
           </p>
           <div className="mt-8 flex w-full flex-col justify-center gap-3 sm:w-auto sm:flex-row">
-            <button type="button" onClick={() => scrollToBooking('Berline')} className="inline-flex min-h-14 items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#D4AF37] to-[#F3D67A] px-8 font-semibold text-[#0A0A0A] transition hover:brightness-110">
+            <button type="button" onClick={() => scrollToBooking('Green')} className="inline-flex min-h-14 items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#D4AF37] to-[#F3D67A] px-8 font-semibold text-[#0A0A0A] transition hover:brightness-110">
               Réserver en Prestige <ArrowRight size={19} />
             </button>
             <a href={whatsappUrl()} onClick={() => trackWhatsAppClick('luxe_hero')} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-14 items-center justify-center rounded-full border border-white/35 px-8 font-semibold text-white backdrop-blur">

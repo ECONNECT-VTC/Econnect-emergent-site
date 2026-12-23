@@ -89,30 +89,30 @@ const pages = {
     eyebrow: 'Service chauffeur privé luxe',
     title: 'Chauffeur privé luxe à Paris',
     highlightedTitle: 'L’excellence du trajet sur mesure',
-    description: 'Comfort Classique, Comfort Premium, Prestige et Van. Discrétion, ponctualité et confort absolu.',
+    description: 'Comfort Premium, Prestige, Prestige SUV et Van. Discrétion, ponctualité et confort absolu.',
     priceCards: [],
     seoTitle: 'Chauffeur Privé Luxe Paris | Comfort, Prestige et Van - Econnect VTC',
-    seoDescription: 'Chauffeur privé luxe à Paris avec les gammes Comfort Classique, Comfort Premium, Prestige et Van. Transfert aéroport VIP, business, mariage et mise à disposition.',
+    seoDescription: 'Chauffeur privé luxe à Paris avec les gammes Comfort Premium, Prestige, Prestige SUV et Van. Transfert aéroport VIP, business, mariage et mise à disposition.',
   },
 };
 
-const LUXE_CATEGORY_NAMES = ['Berline', 'Green', 'Luxe', 'Van'];
+const LUXE_CATEGORY_NAMES = ['Green', 'Luxe', 'Berline', 'Van'];
 const LUXE_CATEGORY_LABELS = {
-  Berline: 'Comfort Classique',
   Green: 'Comfort Premium',
   Luxe: 'Prestige',
+  Berline: 'Prestige SUV',
   Van: 'Van',
 };
 const LUXE_CATEGORY_IMAGES = {
-  Berline: '/photo/classe_c.png',
   Green: '/photo/classe_c.png',
   Luxe: '/photo/classe_s.webp',
+  Berline: '/photo/Range_rover.png',
   Van: '/photo/classe_v.png',
 };
 const LUXE_CATEGORY_CAPACITY = {
-  Berline: 4,
-  Green: 4,
+  Green: 3,
   Luxe: 3,
+  Berline: 4,
   Van: 7,
 };
 const LUXE_CATEGORY_LUGGAGE_CAPACITY = {
