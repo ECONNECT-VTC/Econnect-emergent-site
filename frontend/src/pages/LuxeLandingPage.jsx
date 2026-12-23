@@ -32,7 +32,7 @@ const fleet = [
     name: 'Classe S',
     details: '3 passagers · 3 bagages',
     description: 'Le haut de gamme Mercedes pour vos trajets les plus exigeants.',
-    price: 'À partir de 203,20 €',
+    price: 'À partir de 260 €',
     image: '/photo/classe_s.webp',
   },
   {

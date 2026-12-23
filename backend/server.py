@@ -8234,17 +8234,17 @@ LANDING_PAGE_DEFAULTS = {
             {
                 "route": "Paris ↔ CDG",
                 "price": "203,20 €",
-                "detail": "Classe S : 203,20 € · Van 7 places : 235 € · SUV Prestige : 260 €",
+                "detail": "Classe S : 260 € · Van 7 places : 235 € · SUV Prestige : 260 €",
             },
             {
                 "route": "Paris ↔ Orly",
                 "price": "189 €",
-                "detail": "Classe S : 189 € · Van 7 places : 220 € · SUV Prestige : 245 €",
+                "detail": "Classe S : 245 € · Van 7 places : 220 € · SUV Prestige : 245 €",
             },
             {
                 "route": "Paris ↔ Disneyland",
                 "price": "219 €",
-                "detail": "Classe S : 219 € · Van 7 places : 250 € · SUV Prestige : 275 €",
+                "detail": "Classe S : 275 € · Van 7 places : 250 € · SUV Prestige : 275 €",
             },
         ],
     },
@@ -8268,6 +8268,19 @@ async def get_landing_page_pricing(page_key: str) -> dict:
                 )
                 if suv_match:
                     card["detail"] = f"{card['detail']} · SUV Prestige : {suv_match.group(1)}"
+            suv_amount = re.search(
+                r"suv\s+prestige\s*:\s*(\d+(?:[.,]\d+)?\s*€)",
+                card["detail"],
+                re.IGNORECASE,
+            )
+            if suv_amount:
+                card["detail"] = re.sub(
+                    r"classe\s+s\s*:\s*(?:\d+(?:[.,]\d+)?)\s*€",
+                    f"Classe S : {suv_amount.group(1)}",
+                    card["detail"],
+                    count=1,
+                    flags=re.IGNORECASE,
+                )
         build_landing_fixed_fares(page, strict=True)
         return page
     return render_landing_page_fares(page, await get_fixed_transfer_fares())
@@ -8531,16 +8544,6 @@ def build_landing_fixed_fares(page: dict, strict: bool = False) -> dict:
             if van_price > 0:
                 category_fares["Van"] = van_price
 
-        luxe_match = re.search(
-            r"\bclasse\s+s\s*:\s*(\d+(?:[.,]\d+)?)\s*€",
-            card["detail"],
-            re.IGNORECASE,
-        )
-        if luxe_match:
-            luxe_price = float(luxe_match.group(1).replace(",", "."))
-            if luxe_price > 0:
-                category_fares["Luxe"] = luxe_price
-
         suv_match = re.search(
             r"suv\s+prestige\s*:\s*(\d+(?:[.,]\d+)?)\s*€",
             card["detail"],
@@ -8556,6 +8559,7 @@ def build_landing_fixed_fares(page: dict, strict: bool = False) -> dict:
                 category_fares["Green"] = comfort_premium_price
             if suv_price is not None and suv_price > 0:
                 category_fares["Berline"] = suv_price
+                category_fares["Luxe"] = suv_price
 
         required_categories = (
             {"Berline", "Luxe", "Van", "Green"}
