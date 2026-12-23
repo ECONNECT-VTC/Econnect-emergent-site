@@ -106,7 +106,7 @@ const LUXE_CATEGORY_LABELS = {
 const LUXE_CATEGORY_IMAGES = {
   Berline: '/photo/classe_c.png',
   Green: '/photo/classe_c.png',
-  Luxe: '/photo/Range_rover.png',
+  Luxe: '/photo/classe_s.webp',
   Van: '/photo/classe_v.png',
 };
 const LUXE_CATEGORY_CAPACITY = {

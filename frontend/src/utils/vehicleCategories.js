@@ -5,7 +5,7 @@ export const VEHICLE_CATEGORY_CONFIG = [
     backendName: 'Berline',
     displayName: 'Comfort Classique',
     translationKey: 'comfortClassique',
-    image: '/photo/classe_c.png',
+    image: '/photo/lexus_es.webp',
     passengers: 4,
     luggage: 4,
     hasWifi: true,

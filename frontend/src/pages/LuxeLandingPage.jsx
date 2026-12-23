@@ -31,7 +31,7 @@ const fleet = [
     backendName: 'Green',
     name: 'Comfort Premium',
     details: '3 passagers · 3 bagages',
-    description: 'Mercedes Classe E avec confort premium et finitions haut de gamme.',
+    description: 'Berline premium avec finitions haut de gamme et confort renforcé.',
     price: 'À partir de 203,20 €',
     image: '/photo/classe_c.png',
   },
@@ -39,9 +39,9 @@ const fleet = [
     backendName: 'Luxe',
     name: 'Prestige',
     details: '3 passagers · 3 bagages',
-    description: 'Gamme prestige pour vos arrivées et rendez-vous importants.',
+    description: 'Mercedes Classe S pour vos arrivées et rendez-vous les plus importants.',
     price: 'À partir de 260 €',
-    image: '/photo/Range_rover.png',
+    image: '/photo/classe_s.webp',
   },
   {
     backendName: 'Van',
@@ -61,7 +61,7 @@ const services = [
 ];
 
 const reviews = [
-  ['Un service vraiment premium, du premier contact à l’arrivée. La gamme Prestige était impeccable.', 'Karim B.', 'Déplacement business'],
+  ['Un service vraiment premium, du premier contact à l’arrivée. La Classe S Prestige était impeccable.', 'Karim B.', 'Déplacement business'],
   ['Accueil aéroport parfait malgré le retard du vol. Chauffeur discret et très ponctuel.', 'Sophie M.', 'Transfert CDG'],
   ['La Classe V a rendu notre soirée de famille simple et confortable. Je recommande.', 'Nicolas R.', 'Événement privé'],
 ];

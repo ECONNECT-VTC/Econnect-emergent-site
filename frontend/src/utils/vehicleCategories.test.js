@@ -161,11 +161,11 @@ describe('vehicleCategories utils', () => {
   });
 
   it('returns the public image urls for known admin/public categories', () => {
-    expect(getVehicleCategoryImageUrl('Berline')).toBe('/photo/classe_c.png');
+    expect(getVehicleCategoryImageUrl('Berline')).toBe('/photo/lexus_es.webp');
     expect(getVehicleCategoryImageUrl(
       'Berline',
       'https://images.unsplash.com/photo-1555215695-3004980ad54e?w=400'
-    )).toBe('/photo/classe_c.png');
+    )).toBe('/photo/lexus_es.webp');
     expect(getVehicleCategoryImageUrl('Green')).toBe('/photo/classe_c.png');
     expect(getVehicleCategoryImageUrl('Luxe', 'https://cdn.example.test/luxe.png')).toBe('/photo/Range_rover.png');
     expect(getVehicleCategoryImageUrl(
