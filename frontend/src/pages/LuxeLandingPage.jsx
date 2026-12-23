@@ -1,191 +1,308 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import axios from 'axios';
 import { Link } from 'react-router-dom';
 import {
-  AirplaneTilt,
   ArrowRight,
-  Briefcase,
   Check,
-  Crown,
-  ShoppingBag,
-  Sparkle,
+  Clock,
+  CreditCard,
+  MapPin,
+  ShieldCheck,
+  Star,
   WhatsappLogo,
 } from '@phosphor-icons/react';
+import AdsLandingPage from '@/pages/AdsLandingPage';
 import LogoDisplay from '@/components/LogoDisplay';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
-import { CONTACT_PHONE, WHATSAPP_PHONE } from '@/config';
+import { API_URL, CONTACT_PHONE, WHATSAPP_PHONE } from '@/config';
 import getPublicAssetUrl from '@/lib/publicAsset';
 import { trackPhoneClick, trackWhatsAppClick } from '@/utils/googleAds';
 
 const fleet = [
   {
-    name: 'Mercedes Classe S',
-    eyebrow: 'Prestige · La référence',
-    description: 'Cuir, silence et confort absolu. 3 passagers, 3 bagages, pour vos rendez-vous importants et vos arrivées remarquées.',
-    image: '/photo/Range_rover.png',
-  },
-  {
-    name: 'Mercedes E électrique',
-    eyebrow: 'Prestige · Le luxe silencieux',
-    description: 'Technologie de pointe, zéro émission et 3 places bagages. Pour arriver sereinement, sans bruit.',
+    backendName: 'Berline',
+    name: 'Classe E / EQS',
+    details: '3 passagers · 3 bagages',
+    description: 'Berline élégante, silence, 100 % électrique pour l’EQS.',
+    price: 'À partir de 203,20 €',
     image: '/photo/classe_c.png',
   },
   {
-    name: 'Mercedes V-Class',
-    eyebrow: 'Van VIP · Le salon roulant',
-    description: 'Jusqu’à 7 passagers et 8 bagages, 6 fauteuils capitaine et l’espace nécessaire pour travailler ou se détendre.',
+    backendName: 'Luxe',
+    name: 'Classe S',
+    details: '3 passagers · 3 bagages',
+    description: 'Le haut de gamme Mercedes pour vos trajets les plus exigeants.',
+    price: 'À partir de 203,20 €',
+    image: '/photo/Range_rover.png',
+  },
+  {
+    backendName: 'Van',
+    name: 'Classe V - Vito',
+    details: '7 passagers · 8 bagages',
+    description: 'Van VIP, groupe ou famille : un salon roulant spacieux.',
+    price: 'À partir de 235 €',
     image: '/photo/classe_v.png',
+  },
+  {
+    backendName: 'Green',
+    name: 'SUV Prestige',
+    details: '4 passagers · 4 bagages',
+    description: 'Range Rover, GLE ou X5. Configuration confirmée sur devis.',
+    price: 'Sur devis',
+    image: '/photo/Range_rover.png',
   },
 ];
 
 const services = [
-  [AirplaneTilt, 'Transfert Aéroport VIP', 'CDG, Orly et Le Bourget. Pancarte nominative, suivi de vol et 60 minutes d’attente incluses.'],
-  [Briefcase, 'Business & Roadshow', 'Mise à disposition à la journée ou à la demi-journée, avec Wi‑Fi, chargeur et facture HT/TTC.'],
-  [Sparkle, 'Mariage', 'Voiture décorée, ruban et chauffeur en costume. Déroulé coordonné sur devis.'],
-  [ShoppingBag, 'Shopping, Soirée, Événement', 'Votre chauffeur vous dépose, vous attend et vous ramène. Aucun parking, aucune attente.'],
+  ['Aéroport VIP', 'CDG, Orly, Le Bourget. Pancarte nominative, suivi de vol et 60 minutes d’attente incluses.'],
+  ['Business / Roadshow', 'Une mobilité discrète, ponctuelle et entièrement coordonnée autour de vos rendez-vous.'],
+  ['Mariage', 'Voiture préparée, ruban et chauffeur en costume avec un déroulé dédié.'],
+  ['Soirée / Shopping', 'Votre chauffeur vous dépose, reste disponible et vous ramène en toute sérénité.'],
+];
+
+const reviews = [
+  ['Un service vraiment premium, du premier contact à l’arrivée. La Classe S était impeccable.', 'Karim B.', 'Déplacement business'],
+  ['Accueil aéroport parfait malgré le retard du vol. Chauffeur discret et très ponctuel.', 'Sophie M.', 'Transfert CDG'],
+  ['La Classe V a rendu notre soirée de famille simple et confortable. Je recommande.', 'Nicolas R.', 'Événement privé'],
 ];
 
 const faqs = [
-  ['Où m’attend le chauffeur à l’aéroport ?', 'Dans le terminal, avec une pancarte à votre nom.'],
-  ['Que se passe-t-il si mon vol a du retard ?', 'Nous suivons votre vol et adaptons l’arrivée. 60 minutes d’attente sont incluses.'],
-  ['Puis-je demander un chauffeur anglophone ?', 'Oui, précisez-le dans les notes de votre réservation.'],
-  ['Puis-je payer sur facture ?', 'Oui, pour les entreprises. Une facture HT/TTC est disponible dans votre espace client.'],
-  ['Puis-je réserver pour un mariage ?', 'Oui. Utilisez « Demander un devis sur mesure » pour recevoir une réponse dédiée.'],
+  ['Où m’attend le chauffeur ?', 'À l’aéroport, votre chauffeur vous attend avec une pancarte nominative après récupération des bagages. Pour les autres lieux, il se présente au point de rendez-vous convenu.'],
+  ['Vol en retard ?', 'Communiquez votre numéro de vol. Nous suivons son évolution et ajustons l’arrivée ; 60 minutes d’attente aéroport sont incluses.'],
+  ['Chauffeur anglophone ?', 'Oui, indiquez cette demande lors de la prise de contact. Nous confirmons la disponibilité avec votre réservation.'],
+  ['Paiement sur facture ?', 'Oui. Sélectionnez « Paiement sur facture » pendant la réservation. Notre équipe pourra préparer la facture de l’entreprise.'],
+  ['Réservation mariage / SUV ?', 'Utilisez « Demander un devis sur mesure ». Le modèle SUV et l’organisation événementielle sont confirmés avant paiement.'],
+];
+
+const fallbackPrices = [
+  { route: 'Paris ↔ CDG', price: '203,20 €', detail: 'Classe E / EQS · Van dès 235 €' },
+  { route: 'Paris ↔ Orly', price: '189 €', detail: 'Prix fixe · attente aéroport incluse' },
+  { route: 'Paris ↔ Disneyland', price: '219 €', detail: 'Prix fixe aller simple' },
 ];
 
 const LuxeLandingPage = () => {
+  const [prices, setPrices] = useState(fallbackPrices);
+
   useEffect(() => {
-    const previousTitle = document.title;
-    const description = document.querySelector('meta[name="description"]');
-    const previousDescription = description?.getAttribute('content');
-    document.title = 'Chauffeur privé luxe à Paris : Prestige et Van VIP | Econnect VTC';
-    const meta = description || document.createElement('meta');
-    meta.setAttribute('name', 'description');
-    meta.setAttribute('content', 'Réservez votre chauffeur privé luxe à Paris : Mercedes Classe S, E électrique et Van VIP. Prix fixes, suivi de vol et devis sur mesure.');
-    if (!description) document.head.appendChild(meta);
-    return () => {
-      document.title = previousTitle;
-      if (description && previousDescription !== null) meta.setAttribute('content', previousDescription);
-      else meta.remove();
-    };
+    const controller = new AbortController();
+    axios.get(`${API_URL}/api/landing-pages/luxe`, { signal: controller.signal })
+      .then(({ data }) => {
+        if (Array.isArray(data.price_cards) && data.price_cards.length === 3) {
+          setPrices(data.price_cards);
+        }
+      })
+      .catch((error) => {
+        if (error?.name !== 'CanceledError' && error?.code !== 'ERR_CANCELED') {
+          console.error('Unable to load luxe landing pricing:', error);
+        }
+      });
+    return () => controller.abort();
   }, []);
 
-  const whatsappUrl = `https://wa.me/${WHATSAPP_PHONE}?text=${encodeURIComponent('Bonjour, je souhaite un devis chauffeur privé luxe.')}`;
+  const whatsappUrl = (message = 'Bonjour, je souhaite un devis chauffeur privé luxe.') => (
+    `https://wa.me/${WHATSAPP_PHONE}?text=${encodeURIComponent(message)}`
+  );
+
+  const scrollToBooking = (category = 'Berline') => {
+    window.dispatchEvent(new CustomEvent('econnect:luxe-category', { detail: { category } }));
+    document.getElementById('reservation-luxe')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
 
   return (
-    <main className="min-h-screen bg-[#080808] text-white">
-      <header className="border-b border-white/10 bg-[#080808]/95">
+    <main className="luxe-landing min-h-screen overflow-hidden bg-[#080808] text-white">
+      <header className="absolute inset-x-0 top-0 z-20 border-b border-white/10 bg-black/20 backdrop-blur-md">
         <div className="app-shell flex min-h-20 items-center justify-between gap-4 py-3">
-          <Link to="/fr" className="rounded-xl border border-[#D4AF37]/20 bg-[#111] px-3 py-2"><LogoDisplay className="h-10 w-40" priority /></Link>
-          <a href={whatsappUrl} onClick={() => trackWhatsAppClick('header')} className="inline-flex items-center gap-2 rounded-full bg-[#25D366] px-4 py-3 text-sm font-semibold">
-            <WhatsappLogo size={18} weight="fill" /> WhatsApp
-          </a>
+          <Link to="/fr" aria-label="Econnect VTC" className="rounded-lg bg-black/25 px-3 py-2">
+            <LogoDisplay className="h-10 w-40" priority />
+          </Link>
+          <div className="flex items-center gap-2">
+            <a href={`tel:${CONTACT_PHONE}`} onClick={() => trackPhoneClick('luxe_header')} className="hidden rounded-full border border-white/25 px-5 py-3 text-sm font-semibold sm:inline-flex">
+              Nous appeler
+            </a>
+            <a href={whatsappUrl()} onClick={() => trackWhatsAppClick('luxe_header')} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-full bg-[#25D366] px-4 py-3 text-sm font-semibold">
+              <WhatsappLogo size={18} weight="fill" /> WhatsApp
+            </a>
+          </div>
         </div>
       </header>
 
-      <section className="relative overflow-hidden border-b border-white/10 py-16 md:py-24">
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_75%_20%,rgba(212,175,55,0.18),transparent_35%),linear-gradient(135deg,#080808,#17130a)]" />
-        <div className="app-shell relative max-w-5xl text-center">
-          <p className="text-sm uppercase tracking-[0.3em] text-[#D4AF37]">Service chauffeur privé premium</p>
-          <h1 className="mt-5 text-4xl font-bold sm:text-6xl">Chauffeur Privé Luxe à Paris</h1>
-          <p className="mx-auto mt-6 max-w-3xl text-lg leading-relaxed text-[#CFCFCF] sm:text-xl">
-            Berline Prestige, Mercedes Classe S, E électrique et Van VIP. Pour ceux qui ne veulent pas juste un trajet, mais une expérience.
+      <section className="relative isolate min-h-[72vh] overflow-hidden border-b border-[#C9A86A]/25">
+        <img
+          src={getPublicAssetUrl('/photo/page_accueil.png')}
+          alt="Chauffeur privé prestige à Paris de nuit"
+          className="absolute inset-0 -z-20 h-full w-full object-cover object-center"
+        />
+        <div className="absolute inset-0 -z-10 bg-[linear-gradient(180deg,rgba(0,0,0,0.35),rgba(8,8,8,0.94)),radial-gradient(circle_at_70%_25%,transparent,rgba(0,0,0,0.6))]" />
+        <div className="app-shell flex min-h-[72vh] max-w-5xl flex-col items-center justify-center pb-16 pt-32 text-center">
+          <p className="text-xs font-medium uppercase tracking-[0.35em] text-[#C9A86A] sm:text-sm">Paris · Île-de-France · International</p>
+          <h1 className="mt-5 max-w-4xl font-serif text-4xl leading-[1.02] sm:text-6xl lg:text-7xl">Chauffeur Privé Luxe à Paris</h1>
+          <p className="mt-6 max-w-3xl text-base font-light leading-relaxed text-[#E5E0D8] sm:text-xl">
+            Classe E / EQS · Classe S · Classe V - Vito · SUV Prestige. Discrétion, ponctualité, confort absolu.
           </p>
-          <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
-            <Link to={{ pathname: '/fr', hash: '#reserver' }} className="inline-flex min-h-14 items-center justify-center gap-2 rounded-full bg-[#D4AF37] px-7 font-bold text-black">Réserver en Prestige <ArrowRight size={20} /></Link>
-            <a href={whatsappUrl} className="inline-flex min-h-14 items-center justify-center gap-2 rounded-full border border-white/20 px-7 font-semibold">Demander un devis sur mesure</a>
+          <div className="mt-8 flex w-full flex-col justify-center gap-3 sm:w-auto sm:flex-row">
+            <button type="button" onClick={() => scrollToBooking('Berline')} className="inline-flex min-h-14 items-center justify-center gap-2 rounded-full bg-[#C9A86A] px-8 font-semibold text-white transition hover:brightness-110">
+              Réserver en Prestige <ArrowRight size={19} />
+            </button>
+            <a href={whatsappUrl()} onClick={() => trackWhatsAppClick('luxe_hero')} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-14 items-center justify-center rounded-full border border-white/35 px-8 font-semibold text-white backdrop-blur">
+              Devis sur mesure
+            </a>
           </div>
-          <p className="mt-5 text-sm text-[#B8B8B8]">Prix fixe. Sans supplément de nuit. Annulation gratuite jusqu’à 24h avant.</p>
+          <div className="mt-8 flex flex-wrap justify-center gap-x-6 gap-y-3 text-sm text-[#D5D0C8]">
+            {['Prix fixe', '60 min d’attente aéroport incluse', 'Annulation gratuite 24h avant'].map((item) => (
+              <span key={item} className="inline-flex items-center gap-2"><Check size={16} className="text-[#C9A86A]" /> {item}</span>
+            ))}
+          </div>
         </div>
       </section>
 
-      <section className="py-16 md:py-24">
+      <section id="reservation-luxe" className="scroll-mt-4 border-b border-[#C9A86A]/20 bg-[#0A0A0A] py-12 md:py-16">
+        <div className="app-shell mb-8 max-w-3xl text-center">
+          <p className="text-xs uppercase tracking-[0.3em] text-[#C9A86A]">Votre trajet, votre gamme</p>
+          <h2 className="mt-3 text-3xl sm:text-5xl">Réservez en moins de deux minutes</h2>
+          <p className="mt-4 text-[#B8B5AF]">Un seul formulaire, un prix confirmé avant tout paiement.</p>
+        </div>
+        <AdsLandingPage variant="luxe" embedded />
+      </section>
+
+      <section className="py-20 md:py-28">
         <div className="app-shell">
-          <p className="text-center text-sm uppercase tracking-[0.25em] text-[#D4AF37]">Nos gammes luxe</p>
-          <h2 className="mt-3 text-center text-3xl font-bold sm:text-4xl">Une arrivée à votre hauteur</h2>
-          <div className="mt-10 grid gap-6 md:grid-cols-3">
+          <div className="max-w-2xl">
+            <p className="text-xs uppercase tracking-[0.3em] text-[#C9A86A]">La flotte</p>
+            <h2 className="mt-3 text-4xl sm:text-5xl">Quatre façons d’arriver</h2>
+          </div>
+          <div className="mt-12 grid gap-x-6 gap-y-12 md:grid-cols-2 lg:grid-cols-4">
             {fleet.map((vehicle) => (
-              <article key={vehicle.name} className="overflow-hidden rounded-2xl border border-white/10 bg-[#121212]">
-                <img src={getPublicAssetUrl(vehicle.image)} alt={vehicle.name} className="aspect-[4/3] w-full object-cover" />
-                <div className="p-6">
-                  <p className="text-xs uppercase tracking-widest text-[#D4AF37]">{vehicle.eyebrow}</p>
-                  <h3 className="mt-2 text-2xl font-semibold">{vehicle.name}</h3>
-                  <p className="mt-4 leading-relaxed text-[#B8B8B8]">{vehicle.description}</p>
+              <article key={vehicle.name} className="group">
+                <div className="aspect-[4/3] overflow-hidden bg-[#111]">
+                  <img src={getPublicAssetUrl(vehicle.image)} alt={vehicle.name} className="h-full w-full object-contain transition duration-500 group-hover:scale-[1.03]" loading="lazy" />
+                </div>
+                <div className="border-l border-[#C9A86A]/45 pl-5 pt-5">
+                  <h3 className="text-2xl">{vehicle.name}</h3>
+                  <p className="mt-2 text-sm text-[#C9A86A]">{vehicle.details}</p>
+                  <p className="mt-4 min-h-16 text-sm font-light leading-relaxed text-[#B8B5AF]">{vehicle.description}</p>
+                  <p className="mt-4 text-lg font-medium">{vehicle.price}</p>
+                  {vehicle.backendName === 'Green' ? (
+                    <a href={whatsappUrl(`Bonjour, je souhaite un devis SUV Prestige ${vehicle.details}.`)} onClick={() => trackWhatsAppClick('luxe_suv_fleet')} target="_blank" rel="noopener noreferrer" className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-[#D8BD86]">
+                      Demander un devis <ArrowRight size={16} />
+                    </a>
+                  ) : (
+                    <button type="button" onClick={() => scrollToBooking(vehicle.backendName)} className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-[#D8BD86]">
+                      Réserver cette voiture <ArrowRight size={16} />
+                    </button>
+                  )}
                 </div>
               </article>
             ))}
           </div>
-          <p className="mt-6 text-center text-sm text-[#CFCFCF]">Maybach ou autre configuration Prestige disponible sur devis par email ou WhatsApp.</p>
         </div>
       </section>
 
-      <section className="border-y border-white/10 bg-[#111] py-16 md:py-20">
-        <div className="app-shell grid gap-6 md:grid-cols-2">
-          {services.map(([Icon, title, text]) => (
-            <article key={title} className="rounded-2xl border border-white/10 bg-[#151515] p-6">
-              <Icon size={30} className="text-[#D4AF37]" />
-              <h3 className="mt-4 text-xl font-semibold">{title}</h3>
-              <p className="mt-3 leading-relaxed text-[#B8B8B8]">{text}</p>
-            </article>
-          ))}
-        </div>
-      </section>
-
-      <section className="py-16 md:py-24">
-        <div className="app-shell grid gap-10 lg:grid-cols-2 lg:items-center">
+      <section className="border-y border-[#C9A86A]/15 bg-[#0D0D0D] py-20">
+        <div className="app-shell grid gap-12 lg:grid-cols-[0.9fr_1.1fr]">
           <div>
-            <p className="text-sm uppercase tracking-[0.25em] text-[#D4AF37]">L’expérience Econnect Luxe</p>
-            <h2 className="mt-3 text-3xl font-bold sm:text-4xl">Le détail fait la différence</h2>
-            <div className="mt-6 grid gap-4 text-[#CFCFCF]">
-              {[
-                'Chauffeur professionnel en costume, discret et ponctuel',
-                'Bouteille d’eau, chargeur et Wi‑Fi à bord',
-                'Suivi de vol et adaptation automatique à votre retard',
-                'Prix fixe annoncé avant, sans supplément de nuit',
-                'Paiement Stripe, au chauffeur ou sur facture entreprise',
-                'Facture et historique dans votre espace client',
-              ].map((item) => <p key={item} className="flex items-start gap-3"><Check size={18} weight="bold" className="mt-0.5 shrink-0 text-[#D4AF37]" /> {item}</p>)}
-            </div>
+            <p className="text-xs uppercase tracking-[0.3em] text-[#C9A86A]">Services sur mesure</p>
+            <h2 className="mt-4 text-4xl sm:text-5xl">Chaque déplacement mérite une attention particulière</h2>
+            <p className="mt-6 max-w-xl text-[#B8B5AF]">Notre équipe coordonne vos horaires, vos bagages, vos vols et vos attentes avec un interlocuteur unique.</p>
           </div>
-          <div className="rounded-3xl border border-[#D4AF37]/30 bg-[#15120b] p-7">
-            <Crown size={36} className="text-[#D4AF37]" />
-            <h2 className="mt-4 text-2xl font-bold">Nos prix Prestige</h2>
-            <div className="mt-6 space-y-4 text-[#D8D8D8]">
-              <p className="flex justify-between gap-4"><span>Paris → CDG</span><strong className="text-[#F3D67A]">à partir de 203,20 €</strong></p>
-              <p className="flex justify-between gap-4"><span>Paris → Orly</span><strong className="text-[#F3D67A]">à partir de 189 €</strong></p>
-              <p className="flex justify-between gap-4"><span>Paris → Disneyland</span><strong className="text-[#F3D67A]">à partir de 219 €</strong></p>
-              <p className="flex justify-between gap-4"><span>Mise à disposition</span><strong className="text-[#F3D67A]">dès 120 € / heure</strong></p>
-            </div>
-            <p className="mt-6 text-sm text-[#A1A1AA]">Prix TTC fixes, sans supplément de nuit ni supplément bagage.</p>
+          <div className="grid gap-x-8 gap-y-9 sm:grid-cols-2">
+            {services.map(([title, text]) => (
+              <article key={title} className="border-t border-[#C9A86A]/35 pt-5">
+                <h3 className="text-2xl">{title}</h3>
+                <p className="mt-3 text-sm font-light leading-relaxed text-[#B8B5AF]">{text}</p>
+              </article>
+            ))}
           </div>
         </div>
       </section>
 
-      <section className="border-y border-white/10 bg-[#111] py-16">
+      <section className="py-20 md:py-28">
+        <div className="app-shell grid gap-12 lg:grid-cols-2">
+          <div>
+            <p className="text-xs uppercase tracking-[0.3em] text-[#C9A86A]">L’expérience</p>
+            <h2 className="mt-3 text-4xl">Le détail fait la différence</h2>
+            <div className="mt-8 grid gap-4 text-[#D5D0C8] sm:grid-cols-2">
+              {['Chauffeur en costume', 'Bouteille d’eau', 'Wi-Fi à bord', 'Chargeur', 'Suivi de vol', 'Discrétion totale'].map((item) => (
+                <p key={item} className="flex items-center gap-3"><Check size={17} className="text-[#C9A86A]" /> {item}</p>
+              ))}
+            </div>
+          </div>
+          <div className="border-y border-[#C9A86A]/30 py-7">
+            {prices.map((price) => (
+              <div key={price.route} className="grid grid-cols-[1fr_auto] gap-5 border-b border-white/10 py-5 last:border-0">
+                <div>
+                  <p className="font-medium">{price.route}</p>
+                  <p className="mt-1 text-xs text-[#8F8B84]">{price.detail}</p>
+                </div>
+                <strong className="text-xl text-[#D8BD86]">{price.price}</strong>
+              </div>
+            ))}
+            <div className="grid grid-cols-[1fr_auto] gap-5 pt-5">
+              <span>Mise à disposition</span>
+              <strong className="text-[#D8BD86]">À partir de 120 €/h · Sur devis</strong>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="border-y border-[#C9A86A]/15 bg-[#0D0D0D] py-20">
+        <div className="app-shell">
+          <div className="max-w-xl">
+            <p className="text-xs uppercase tracking-[0.3em] text-[#C9A86A]">Ils ont voyagé avec nous</p>
+            <h2 className="mt-3 text-4xl">La confiance en mouvement</h2>
+          </div>
+          <div className="mt-12 grid gap-6 md:grid-cols-3">
+            {reviews.map(([quote, name, service]) => (
+              <blockquote key={name} className="border-t border-[#C9A86A]/35 pt-6">
+                <div className="flex gap-1 text-[#C9A86A]" aria-label="5 étoiles">{[1, 2, 3, 4, 5].map((star) => <Star key={star} size={14} weight="fill" />)}</div>
+                <p className="mt-5 font-serif text-xl leading-relaxed text-[#E7E2DA]">“{quote}”</p>
+                <footer className="mt-5 text-sm"><strong>{name}</strong><span className="ml-2 text-[#8F8B84]">· {service}</span></footer>
+              </blockquote>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="py-20">
         <div className="app-shell max-w-3xl">
-          <h2 className="text-center text-3xl font-bold">FAQ Luxe</h2>
-          <Accordion type="single" collapsible className="mt-8 rounded-2xl border border-white/10 bg-[#151515] px-5 sm:px-7">
+          <p className="text-center text-xs uppercase tracking-[0.3em] text-[#C9A86A]">Questions fréquentes</p>
+          <h2 className="mt-3 text-center text-4xl">Avant votre départ</h2>
+          <Accordion type="single" collapsible className="mt-9 border-y border-[#C9A86A]/25">
             {faqs.map(([question, answer], index) => (
-              <AccordionItem key={question} value={`luxe-${index}`} className="border-white/10 last:border-0">
-                <AccordionTrigger className="py-5 text-white hover:no-underline">{question}</AccordionTrigger>
-                <AccordionContent className="pb-5 text-[#B8B8B8]">{answer}</AccordionContent>
+              <AccordionItem key={question} value={`luxe-${index}`} className="border-white/10">
+                <AccordionTrigger className="py-5 text-left text-white hover:no-underline">{question}</AccordionTrigger>
+                <AccordionContent className="pb-5 text-[#B8B5AF]">{answer}</AccordionContent>
               </AccordionItem>
             ))}
           </Accordion>
         </div>
       </section>
 
-      <section className="py-20 text-center">
+      <section className="relative overflow-hidden border-t border-[#C9A86A]/25 bg-[#0C0B09] py-24 text-center">
         <div className="app-shell max-w-3xl">
-          <h2 className="text-3xl font-bold sm:text-5xl">Votre chauffeur vous attend.</h2>
-          <p className="mt-5 text-lg text-[#B8B8B8]">Réservez en 2 minutes. Confirmation immédiate avec référence. Les détails de votre chauffeur seront envoyés par SMS ou email.</p>
-          <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
-            <Link to={{ pathname: '/fr', hash: '#reserver' }} className="inline-flex min-h-14 items-center justify-center rounded-full bg-[#D4AF37] px-7 font-bold text-black">Réserver en Prestige</Link>
-            <a href={whatsappUrl} onClick={() => trackWhatsAppClick('bottom_bar')} className="inline-flex min-h-14 items-center justify-center gap-2 rounded-full bg-[#25D366] px-7 font-bold"><WhatsappLogo size={20} /> WhatsApp</a>
+          <p className="text-xs uppercase tracking-[0.3em] text-[#C9A86A]">Votre prochain trajet</p>
+          <h2 className="mt-4 text-4xl sm:text-6xl">Votre chauffeur vous attend.</h2>
+          <p className="mt-5 text-[#B8B5AF]">Réservez votre gamme, confirmez votre prix et choisissez votre moyen de paiement.</p>
+          <div className="mt-9 flex flex-col justify-center gap-3 sm:flex-row">
+            <button type="button" onClick={() => scrollToBooking()} className="inline-flex min-h-14 items-center justify-center gap-2 rounded-full bg-[#C9A86A] px-8 font-semibold text-white">
+              Réserver <ArrowRight size={18} />
+            </button>
+            <a href={whatsappUrl()} onClick={() => trackWhatsAppClick('luxe_bottom')} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-14 items-center justify-center gap-2 rounded-full border border-white/25 px-8 font-semibold">
+              <WhatsappLogo size={19} /> WhatsApp
+            </a>
+          </div>
+          <div className="mt-8 flex flex-wrap justify-center gap-5 text-xs uppercase tracking-widest text-[#8F8B84]">
+            <span className="inline-flex items-center gap-2"><ShieldCheck size={16} /> Paiement sécurisé</span>
+            <span className="inline-flex items-center gap-2"><Clock size={16} /> Disponible 24/7</span>
+            <span className="inline-flex items-center gap-2"><CreditCard size={16} /> Carte · Espèces · TPE · Facture</span>
           </div>
         </div>
       </section>
-      <footer className="border-t border-white/10 py-7 text-center text-sm text-[#929292]">
-        Econnect VTC · Chauffeur privé luxe à Paris · <a href={`tel:${CONTACT_PHONE}`} onClick={() => trackPhoneClick('footer')}>Nous appeler</a>
+
+      <footer className="border-t border-white/10 py-8 text-center text-sm text-[#8F8B84]">
+        <div className="app-shell flex flex-col items-center justify-between gap-4 sm:flex-row">
+          <p>Econnect VTC · Chauffeur privé luxe à Paris</p>
+          <a href={`tel:${CONTACT_PHONE}`} onClick={() => trackPhoneClick('luxe_footer')} className="inline-flex items-center gap-2"><MapPin size={15} /> Paris & Île-de-France</a>
+        </div>
       </footer>
     </main>
   );

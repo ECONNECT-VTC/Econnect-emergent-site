@@ -160,8 +160,35 @@ describe('BookingPaymentSuccess', () => {
     expect(mockGetPublicBooking).toHaveBeenCalledWith('guest-1');
     expect(container.textContent).toContain('Merci Mamadou !');
     expect(container.textContent).toContain('Payer 150.00 € en ligne');
-    expect(container.textContent).toContain('Payer au chauffeur');
+    expect(container.textContent).toContain('Espèces + acompte 20 %');
+    expect(container.textContent).toContain('TPE + acompte 20 %');
     expect(container.textContent).toContain('Payer sur facture');
     expect(container.textContent).not.toContain('Suivre ma réservation');
+  });
+
+  it('shows and charges a 20% deposit for cash bookings', async () => {
+    mockSearchQuery = 'booking_id=guest-cash';
+    mockGetPublicBooking.mockResolvedValue({
+      id: 'guest-cash',
+      client_id: null,
+      client_name: 'Mamadou Diop',
+      client_email: 'mamadou@example.com',
+      pickup_address: 'Paris',
+      dropoff_address: 'CDG',
+      pickup_date: '23/12/2026',
+      pickup_time: '01:30',
+      passenger_count: 2,
+      estimated_price: 200,
+      payment_status: 'pending',
+      payment_method: 'cash',
+    });
+
+    await act(async () => root.render(<BookingPaymentSuccess />));
+    await act(async () => Promise.resolve());
+
+    expect(container.textContent).toContain('Acompte de réservation requis');
+    expect(container.textContent).toContain('40.00 €');
+    expect(container.textContent).toContain('160.00 €');
+    expect(container.textContent).toContain('en espèces');
   });
 });

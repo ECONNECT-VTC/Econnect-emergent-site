@@ -1225,6 +1225,7 @@ CLIENT_TVA_RATE_DISPOSITION = 0.20
 PAYMENT_METHOD_LABELS = {
     "cb": "Carte bancaire",
     "cash": "Espèces",
+    "tpe": "TPE au chauffeur",
     "virement": "Virement bancaire",
     "invoice": "Sur facture",
 }
@@ -1270,6 +1271,8 @@ def normalize_payment_method_code(value: Any, fallback: Any = None) -> Optional[
         return "cb"
     if any(token in normalized for token in ["cash", "espece", "especes"]):
         return "cash"
+    if "tpe" in normalized or "terminal" in normalized:
+        return "tpe"
     if "virement" in normalized or "transfer" in normalized:
         return "virement"
     if "invoice" in normalized or "facture" in normalized:
@@ -3641,8 +3644,8 @@ async def send_notification_email(
     sender_name: Optional[str] = None,
     reply_to: Optional[str] = None,
 ):
-    """Send transactional email via Brevo with HTML fallback."""
-    return await send_brevo_transactional_email(
+    """Send through Brevo, then retry client notifications through configured SMTP."""
+    sent = await send_brevo_transactional_email(
         to_email,
         subject,
         html_content,
@@ -3656,6 +3659,59 @@ async def send_notification_email(
         sender_name=sender_name,
         reply_to=reply_to,
     )
+    if sent or not _smtp_enabled():
+        return sent
+
+    host = os.environ["SMTP_HOST"].strip()
+    username = os.environ.get("SMTP_USERNAME", "").strip()
+    password = os.environ.get("SMTP_PASSWORD", "")
+    sender = (
+        sender_email
+        or os.environ.get("SMTP_FROM_EMAIL", "").strip()
+        or username
+        or os.environ.get("BREVO_RESERVATION_SENDER_EMAIL", "").strip()
+        or os.environ.get("BREVO_SENDER_EMAIL", "").strip()
+        or DEFAULT_BOOKING_ALERT_EMAIL
+    )
+    try:
+        port = int(os.environ.get("SMTP_PORT", "587"))
+    except ValueError:
+        logger.error("SMTP_PORT must be an integer; unable to retry email to %s", to_email)
+        return False
+
+    message = EmailMessage()
+    message["Subject"] = subject
+    message["From"] = sender
+    message["To"] = to_email
+    if reply_to:
+        message["Reply-To"] = reply_to
+    message.set_content("Consultez le contenu HTML de cet email dans votre messagerie.")
+    message.add_alternative(html_content, subtype="html")
+    for filename, content in attachments or []:
+        message.add_attachment(content, maintype="application", subtype="octet-stream", filename=filename)
+    if attachment_bytes:
+        message.add_attachment(
+            attachment_bytes,
+            maintype="application",
+            subtype="octet-stream",
+            filename=attachment_filename or "document.pdf",
+        )
+
+    try:
+        await asyncio.to_thread(
+            _send_smtp_message,
+            message,
+            host,
+            port,
+            username,
+            password,
+            _smtp_bool(os.environ.get("SMTP_USE_TLS")),
+        )
+        logger.warning("Brevo failed; email to %s delivered through SMTP fallback", to_email)
+        return True
+    except (OSError, smtplib.SMTPException) as exc:
+        logger.error("SMTP fallback failed for client email to %s: %s", to_email, exc)
+        return False
 
 
 DEFAULT_BOOKING_ALERT_EMAIL = "reservation@econnect-vtc.com"
@@ -4040,9 +4096,26 @@ async def send_public_booking_confirmation(booking: dict) -> bool:
         return False
     price = booking.get("estimated_price")
     amount_label = f"{float(price):.2f} €" if price is not None else "À confirmer"
+    payment_method = normalize_payment_method_code(booking.get("payment_method"))
+    deposit_label = f"{float(price) * 0.20:.2f} €" if price is not None else "20 % du montant"
+    if payment_method in {"cash", "tpe"}:
+        payment_label = (
+            f"Acompte de 20 % requis ({deposit_label}). "
+            f"Solde à régler {'en espèces' if payment_method == 'cash' else 'par TPE'} au chauffeur."
+        )
+    elif payment_method == "invoice":
+        payment_label = "Paiement sur facture. Aucun acompte en ligne n’est demandé."
+    elif payment_method == "cb":
+        payment_label = "Paiement intégral par carte bancaire à finaliser sur la page de confirmation."
+    else:
+        payment_label = (
+            "Choisissez sur la page de confirmation : espèces ou TPE avec acompte de 20 %, "
+            "carte bancaire ou paiement sur facture."
+        )
     body_html = f"""
 <p style="margin:0 0 12px 0;">Bonjour <strong>{html_escape(str(booking.get('client_name') or ''))}</strong>,</p>
-<p style="margin:0 0 12px 0;">Votre réservation Econnect VTC est confirmée. Vous pouvez régler en ligne, au chauffeur ou sur facture depuis la page de confirmation.</p>
+<p style="margin:0 0 12px 0;">Votre réservation Econnect VTC est confirmée.</p>
+<p style="margin:0 0 12px 0;color:#D4AF37;">{html_escape(payment_label)}</p>
 <table cellpadding="0" cellspacing="0" border="0" width="100%" style="font-size:14px;margin-bottom:16px;">
   <tr><td style="padding:6px 0;color:#A1A1AA;">Référence</td><td style="padding:6px 0;color:#FAFAFA;">{html_escape(booking_short_reference(booking.get('id')))}</td></tr>
   <tr><td style="padding:6px 0;color:#A1A1AA;">Date</td><td style="padding:6px 0;color:#FAFAFA;">{html_escape(str(booking.get('pickup_date')))} à {html_escape(str(booking.get('pickup_time')))}</td></tr>
@@ -4073,7 +4146,9 @@ async def send_public_booking_confirmation(booking: dict) -> bool:
             "DROPOFF_ADDRESS": booking.get("dropoff_address"),
             "DISTANCE_KM": booking.get("distance_km"),
             "AMOUNT": amount_label,
-            "PAYMENT_MODE": booking.get("payment_method") or "pending",
+            "PAYMENT_MODE": get_payment_method_label(payment_method) if payment_method else "À choisir",
+            "DEPOSIT": deposit_label if payment_method in {"cash", "tpe"} else "",
+            "PAYMENT_INSTRUCTIONS": payment_label,
             "FLIGHT_NUMBER": booking.get("flight_number") or "",
             "TRAIN_NUMBER": booking.get("train_number") or "",
             "LUGGAGE_COUNT": booking.get("luggage_count") or 0,
@@ -5333,7 +5408,7 @@ def _build_guest_booking_doc(
     terms_consent: dict,
 ) -> dict:
     payment_method = normalize_payment_method_code(booking.payment_method)
-    if payment_method not in {None, "cb", "cash", "invoice"}:
+    if payment_method not in {None, "cb", "cash", "tpe", "invoice"}:
         raise HTTPException(status_code=422, detail="Mode de paiement public invalide.")
     return {
         **_build_client_booking_doc(
@@ -5350,7 +5425,11 @@ def _build_guest_booking_doc(
         "client_id": None,
         "estimated_price": estimated_price,
         "payment_method": payment_method,
-        "payment_mode": "immediate" if payment_method == "cb" else "deferred",
+        "payment_mode": (
+            "immediate"
+            if payment_method == "cb"
+            else "deposit" if payment_method in {"cash", "tpe"} else "deferred"
+        ),
         "source": "ads_landing" if booking.landing_page else "website_guest",
     }
 
@@ -5523,6 +5602,32 @@ def _validate_public_pickup_schedule(pickup_date: str, pickup_time: str, now: Op
         raise HTTPException(status_code=422, detail="Choisissez une date et une heure de prise en charge futures.")
 
 
+def booking_location_is(address: Optional[str], kind: Optional[str], location_type: str) -> bool:
+    text = unicodedata.normalize(
+        "NFKD",
+        str(address or ""),
+    ).encode("ASCII", "ignore").decode("ASCII").lower()
+    normalized_kind = str(kind or "").strip().lower().replace("-", "_")
+
+    if location_type == "airport":
+        airport_kinds = {"airport", "aerodrome", "aeroway"}
+        airport_terms = (
+            "aeroport", "airport", "charles de gaulle", "cdg",
+            "orly", "beauvais", "roissy", "aerodrome",
+        )
+        return normalized_kind in airport_kinds or any(term in text for term in airport_terms)
+
+    if location_type == "station":
+        station_kinds = {"railway_station", "train_station"}
+        station_terms = (
+            "gare ", " gare", "train station", "railway station",
+            "gare de ", "station ferroviaire",
+        )
+        return normalized_kind in station_kinds or any(term in text for term in station_terms)
+
+    return False
+
+
 async def _prepare_public_booking(
     booking: PublicBookingCreate,
     terms_consent: dict,
@@ -5532,12 +5637,18 @@ async def _prepare_public_booking(
     if not booking.vehicle_category_id:
         raise HTTPException(status_code=422, detail="Sélectionnez une gamme de véhicule.")
     airport_related = any(
-        token in f"{booking.pickup_address} {booking.dropoff_address} {booking.pickup_location_kind or ''} {booking.dropoff_location_kind or ''}".lower()
-        for token in ("aeroport", "aéroport", "airport", "cdg", "orly", "beauvais", "roissy", "terminal")
+        booking_location_is(address, kind, "airport")
+        for address, kind in (
+            (booking.pickup_address, booking.pickup_location_kind),
+            (booking.dropoff_address, booking.dropoff_location_kind),
+        )
     )
     station_related = any(
-        token in f"{booking.pickup_address} {booking.dropoff_address} {booking.pickup_location_kind or ''} {booking.dropoff_location_kind or ''}".lower()
-        for token in ("gare", "station", "railway", "train_station")
+        booking_location_is(address, kind, "station")
+        for address, kind in (
+            (booking.pickup_address, booking.pickup_location_kind),
+            (booking.dropoff_address, booking.dropoff_location_kind),
+        )
     )
     if airport_related and not booking.flight_number:
         raise HTTPException(status_code=422, detail="Le numéro de vol est requis pour un trajet aéroport.")
@@ -5656,7 +5767,9 @@ async def create_public_booking(booking: PublicBookingCreate, request: Request):
     await db.bookings.insert_one(booking_doc)
     await _notify_admin_booking_alert(booking_doc, "new_booking")
     try:
-        await send_public_booking_confirmation(booking_doc)
+        client_email_sent = await send_public_booking_confirmation(booking_doc)
+        if not client_email_sent:
+            logger.error("Client booking confirmation email was not sent for %s", booking_doc["id"])
     except Exception as exc:
         logger.error("Failed to send public booking confirmation for %s: %s", booking_doc["id"], exc)
     return PublicBookingResponse(
@@ -5677,21 +5790,29 @@ async def get_public_booking(booking_id: str):
 @api_router.post("/public/bookings/{booking_id}/payment-method", response_model=BookingResponse)
 async def choose_public_payment_method(booking_id: str, payload: PublicPaymentMethodRequest):
     payment_method = normalize_payment_method_code(payload.payment_method)
-    if payment_method not in {"cash", "invoice"}:
-        raise HTTPException(status_code=422, detail="Choisissez le paiement au chauffeur ou sur facture.")
+    if payment_method not in {"cash", "tpe", "invoice"}:
+        raise HTTPException(status_code=422, detail="Choisissez espèces, TPE ou paiement sur facture.")
     booking = await db.bookings.find_one({"id": booking_id}, {"_id": 0})
     if not booking:
         raise HTTPException(status_code=404, detail="Réservation publique introuvable")
     if booking.get("payment_status") in {"paid", "partially_paid"}:
         raise HTTPException(status_code=409, detail="Cette réservation a déjà un paiement en cours ou terminé.")
+    if booking.get("stripe_checkout_session_id"):
+        raise HTTPException(
+            status_code=409,
+            detail="Une session Stripe existe déjà pour cette réservation. Reprenez ou annulez ce paiement avant de changer de mode.",
+        )
     update = {
         "payment_method": payment_method,
-        "payment_mode": "deferred",
+        "payment_mode": "deposit" if payment_method in {"cash", "tpe"} else "deferred",
         "status": "QUOTE_ACCEPTED",
         "updated_at": datetime.now(timezone.utc),
     }
     await db.bookings.update_one({"id": booking_id}, {"$set": update})
     updated = {**booking, **update}
+    client_email_sent = await send_public_booking_confirmation(updated)
+    if not client_email_sent:
+        logger.error("Client payment instructions were not sent for public booking %s", booking_id)
     enrich_booking_payment_tracking(updated)
     return BookingResponse(**updated)
 
@@ -5712,6 +5833,16 @@ async def create_public_booking_checkout(booking_id: str, payload: PublicBooking
             logger.warning("Failed to retrieve public Stripe checkout %s: %s", existing_session_id, exc)
             raise HTTPException(status_code=502, detail="Impossible de vérifier le paiement Stripe existant.")
         if _normalized_stripe_value(existing_session, "status") == "open":
+            existing_metadata = _stripe_value(existing_session, "metadata") or {}
+            existing_method = normalize_payment_method_code(existing_metadata.get("payment_method"))
+            existing_scope = _stripe_value(existing_metadata, "payment_scope")
+            expected_method = normalize_payment_method_code(booking.get("payment_method")) or "cb"
+            expected_scope = "deposit" if _is_deposit_payment_method(expected_method) else "full"
+            if existing_method != expected_method or existing_scope != expected_scope:
+                raise HTTPException(
+                    status_code=409,
+                    detail="La session Stripe ne correspond plus au mode de paiement choisi.",
+                )
             existing_url = _stripe_value(existing_session, "url")
             if existing_url:
                 return BookingCheckoutResponse(
@@ -5730,6 +5861,23 @@ async def create_public_booking_checkout(booking_id: str, payload: PublicBooking
         raise HTTPException(status_code=400, detail="Le montant de la réservation est indisponible.")
     if amount <= 0:
         raise HTTPException(status_code=400, detail="Le montant de la réservation est invalide.")
+    payment_method = normalize_payment_method_code(booking.get("payment_method")) or "cb"
+    if payment_method == "invoice":
+        raise HTTPException(status_code=409, detail="Le paiement sur facture ne nécessite pas de paiement Stripe.")
+    if payment_method not in {"cb", "cash", "tpe"}:
+        raise HTTPException(status_code=422, detail="Mode de paiement Stripe invalide.")
+    charge_amount = _get_checkout_charge_amount(amount, payment_method)
+    payment_scope = "deposit" if _is_deposit_payment_method(payment_method) else "full"
+    if booking.get("payment_method") != payment_method:
+        await db.bookings.update_one(
+            {"id": booking_id},
+            {
+                "$set": {
+                    "payment_method": payment_method,
+                    "payment_mode": "deposit" if payment_scope == "deposit" else "immediate",
+                }
+            },
+        )
 
     try:
         idempotency_suffix = f"attempt-{booking.get('stripe_checkout_attempt', 1)}"
@@ -5740,10 +5888,19 @@ async def create_public_booking_checkout(booking_id: str, payload: PublicBooking
                 "quantity": 1,
                 "price_data": {
                     "currency": "eur",
-                    "unit_amount": int(round(amount * 100)),
+                    "unit_amount": int(round(charge_amount * 100)),
                     "product_data": {
-                        "name": f"Réservation VTC #{booking_short_reference(booking_id)}",
-                        "description": f"{booking['pickup_address']} → {booking['dropoff_address']}",
+                        "name": (
+                            f"Acompte 20 % – réservation VTC #{booking_short_reference(booking_id)}"
+                            if payment_scope == "deposit"
+                            else f"Réservation VTC #{booking_short_reference(booking_id)}"
+                        ),
+                        "description": (
+                            f"Solde à régler {'en espèces' if payment_method == 'cash' else 'par TPE'} au chauffeur : "
+                            f"{max(0, amount - charge_amount):.2f} €"
+                            if payment_scope == "deposit"
+                            else f"{booking['pickup_address']} → {booking['dropoff_address']}"
+                        ),
                     },
                 },
             }],
@@ -5751,8 +5908,8 @@ async def create_public_booking_checkout(booking_id: str, payload: PublicBooking
             metadata={
                 "booking_id": booking_id,
                 "client_id": "",
-                "payment_method": "cb",
-                "payment_scope": "full",
+                "payment_method": payment_method,
+                "payment_scope": payment_scope,
                 "source": booking.get("source") or "website_guest",
             },
             success_url=_safe_frontend_url(
@@ -5778,8 +5935,8 @@ async def create_public_booking_checkout(booking_id: str, payload: PublicBooking
     await db.bookings.update_one(
         {"id": booking_id},
         {"$set": {
-            "payment_method": "cb",
-            "payment_mode": "immediate",
+            "payment_method": payment_method,
+            "payment_mode": "deposit" if payment_scope == "deposit" else "immediate",
             "stripe_checkout_session_id": session_id,
         }},
     )
@@ -5934,7 +6091,7 @@ def _stripe_amount_to_float(amount) -> Optional[float]:
 
 
 def _is_deposit_payment_method(payment_method: Optional[str]) -> bool:
-    return normalize_payment_method_code(payment_method) in {"virement", "cash"}
+    return normalize_payment_method_code(payment_method) in {"virement", "cash", "tpe"}
 
 
 def _get_checkout_charge_amount(total_amount: float, payment_method: Optional[str]) -> float:
@@ -5979,7 +6136,12 @@ async def _mark_booking_paid(session: dict) -> Tuple[Optional[dict], bool]:
         if resolved_estimated_price is not None:
             cumulative_paid_amount = min(cumulative_paid_amount, resolved_estimated_price)
 
-        is_deposit_payment = _is_deposit_payment_method(booking.get("payment_method"))
+        stripe_payment_scope = _stripe_value(metadata, "payment_scope")
+        is_deposit_payment = (
+            stripe_payment_scope == "deposit"
+            if stripe_payment_scope in {"deposit", "full"}
+            else _is_deposit_payment_method(booking.get("payment_method"))
+        )
         payment_status = "paid"
         stored_paid_amount = cumulative_paid_amount
         payment_completed_at = datetime.now(timezone.utc)
@@ -8029,6 +8191,18 @@ LANDING_PAGE_DEFAULTS = {
             _landing_fare_card("Disneyland ↔ Orly", ("orly", "disneyland")),
         ],
     },
+    "luxe": {
+        "key": "luxe",
+        "highlighted_title": "L’excellence du chauffeur privé",
+        "description": "Classe E / EQS, Classe S, Classe V - Vito et SUV Prestige. Prix fixe, chauffeur en costume et suivi de vol.",
+        "seo_title": "Chauffeur Privé Luxe Paris | Classe E, Classe S, Classe V, SUV Prestige - Econnect VTC",
+        "seo_description": "Chauffeur privé luxe à Paris. Classe E / EQS, Classe S, Classe V - Vito, SUV Prestige Range Rover. Transfert aéroport VIP, business, mariage et mise à disposition.",
+        "price_cards": [
+            {"route": "Paris ↔ CDG", "price": "203,20 €", "detail": "Van 7 places : 235 €"},
+            {"route": "Paris ↔ Orly", "price": "189 €", "detail": "Van 7 places : 220 €"},
+            {"route": "Paris ↔ Disneyland", "price": "219 €", "detail": "Van 7 places : 250 €"},
+        ],
+    },
 }
 
 async def get_landing_page_pricing(page_key: str) -> dict:
@@ -8037,6 +8211,9 @@ async def get_landing_page_pricing(page_key: str) -> dict:
         raise HTTPException(404, "Landing page non trouvée")
     stored = await db.landing_page_pricing.find_one({"key": page_key}, {"_id": 0})
     page = LandingPagePricing(**{**default, **(stored or {})}).model_dump()
+    if page_key == "luxe":
+        build_landing_fixed_fares(page, strict=True)
+        return page
     return render_landing_page_fares(page, await get_fixed_transfer_fares())
 
 @api_router.get("/landing-pages", response_model=List[LandingPagePricing])
@@ -8055,10 +8232,11 @@ async def update_landing_page_pricing(page_key: str, payload: LandingPagePricing
 
     document = payload.model_dump()
     submitted_fares = build_landing_fixed_fares(document, strict=True)
-    current_fares = await get_fixed_transfer_fares()
-    current_fares.update(submitted_fares)
-    await save_fixed_transfer_fares(current_fares)
-    document = render_landing_page_fares(document, current_fares)
+    if page_key != "luxe":
+        current_fares = await get_fixed_transfer_fares()
+        current_fares.update(submitted_fares)
+        await save_fixed_transfer_fares(current_fares)
+        document = render_landing_page_fares(document, current_fares)
     await db.landing_page_pricing.update_one(
         {"key": page_key},
         {"$set": document},
@@ -8449,7 +8627,13 @@ async def get_landing_fixed_fares(page_key: str) -> dict:
     if page_key not in LANDING_PAGE_DEFAULTS:
         raise HTTPException(422, "Landing page de tarification invalide.")
 
-    return build_landing_fixed_fares(await get_landing_page_pricing(page_key))
+    fares = build_landing_fixed_fares(await get_landing_page_pricing(page_key))
+    if page_key == "luxe":
+        return {
+            route: {**categories, "Luxe": categories["Berline"]}
+            for route, categories in fares.items()
+        }
+    return fares
 
 
 async def calculate_price_estimates(

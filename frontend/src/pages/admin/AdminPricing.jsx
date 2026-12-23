@@ -686,6 +686,7 @@ const AdminPricing = () => {
                   <SelectItem value="paris">VTC Paris</SelectItem>
                   <SelectItem value="airport">VTC Aéroport</SelectItem>
                   <SelectItem value="disneyland">VTC Disneyland</SelectItem>
+                  <SelectItem value="luxe">Chauffeur privé luxe</SelectItem>
                 </SelectContent>
               </Select>
             </div>

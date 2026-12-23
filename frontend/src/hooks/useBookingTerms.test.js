@@ -31,6 +31,7 @@ describe('booking terms acceptance', () => {
     expect(consent.ready).toBe(false);
     expect(consent.validate({})).toContain('accepter');
     expect(container.querySelector('a').href).toContain('/fr/conditions-generales?version=2026-11-04');
+    expect(container.textContent).not.toContain('version 2026-11-04');
     await act(async () => checkbox.click());
     expect(consent.ready).toBe(true);
     expect(consent.payload).toEqual({ terms_accepted: true, terms_version: '2026-11-04' });

@@ -79,10 +79,16 @@ const BookingPaymentSuccess = () => {
     setError('');
     setActionLoading(paymentMethod);
     try {
-      setBooking(await selectPublicPaymentMethod(bookingId, paymentMethod));
+      const updated = await selectPublicPaymentMethod(bookingId, paymentMethod);
+      setBooking(updated);
+      if (paymentMethod === 'cash' || paymentMethod === 'tpe') {
+        trackPaymentStarted(bookingId);
+        const checkout = await createPublicBookingCheckout(bookingId);
+        if (!checkout.checkout_url) throw new Error('URL Stripe introuvable.');
+        window.location.assign(checkout.checkout_url);
+      }
     } catch (err) {
       setError(err?.response?.data?.detail || 'Impossible d’enregistrer ce mode de paiement.');
-    } finally {
       setActionLoading('');
     }
   };
@@ -98,7 +104,10 @@ const BookingPaymentSuccess = () => {
   const firstName = booking?.client_name?.trim().split(/\s+/)[0] || '';
   const amount = Number(booking?.estimated_price || 0);
   const paid = ['paid', 'partially_paid'].includes(booking?.payment_status);
-  const deferredMethod = ['cash', 'invoice'].includes(booking?.payment_method);
+  const invoiceMethod = booking?.payment_method === 'invoice';
+  const depositMethod = ['cash', 'tpe'].includes(booking?.payment_method);
+  const cardMethod = booking?.payment_method === 'cb';
+  const depositAmount = amount * 0.2;
 
   return (
     <div className="min-h-screen bg-[#0A0A0A] px-4 py-16 text-white sm:px-6">
@@ -128,7 +137,41 @@ const BookingPaymentSuccess = () => {
               <p className="sm:col-span-2">Valises : {booking.luggage_count || 0}</p>
             </div>
 
-            {!paid && !deferredMethod && (
+            {!paid && invoiceMethod && (
+              <p className="mt-6 rounded-lg bg-[#D4AF37]/10 p-4 text-[#F3D67A]">
+                Paiement sur facture sélectionné. Aucun acompte en ligne n’est demandé ; une facture sera préparée par notre équipe.
+              </p>
+            )}
+
+            {!paid && (depositMethod || cardMethod) && (
+              <div className="mt-6 rounded-xl border border-[#D4AF37]/25 bg-black/20 p-5">
+                <h2 className="text-lg font-semibold">
+                  {depositMethod ? 'Acompte de réservation requis' : 'Paiement par carte bancaire'}
+                </h2>
+                {depositMethod && (
+                  <p className="mt-2 text-sm text-[#C7B588]">
+                    Réglez un acompte de 20 % ({depositAmount.toFixed(2)} €). Le solde de {(amount - depositAmount).toFixed(2)} €
+                    {' '}sera payé {booking.payment_method === 'cash' ? 'en espèces' : 'par TPE'} au chauffeur.
+                  </p>
+                )}
+                <button
+                  type="button"
+                  onClick={payOnline}
+                  disabled={Boolean(actionLoading)}
+                  className="mt-4 inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-lg bg-[#D4AF37] px-5 font-bold text-white hover:bg-[#B99136]"
+                >
+                  <CreditCard size={20} />
+                  {actionLoading === 'card'
+                    ? 'Ouverture du paiement…'
+                    : depositMethod
+                      ? `Payer l’acompte de ${depositAmount.toFixed(2)} €`
+                      : `Payer ${amount.toFixed(2)} € en ligne`}
+                </button>
+                <p className="mt-2 text-center text-xs text-[#A1A1AA]">Carte, Apple Pay ou Google Pay via Stripe.</p>
+              </div>
+            )}
+
+            {!paid && !booking?.payment_method && (
               <div className="mt-6 rounded-xl border border-white/10 bg-black/20 p-5">
                 <h2 className="text-lg font-semibold">Choisissez votre mode de paiement</h2>
                 <button
@@ -141,14 +184,22 @@ const BookingPaymentSuccess = () => {
                   {actionLoading === 'card' ? 'Ouverture de Stripe…' : `Payer ${amount.toFixed(2)} € en ligne`}
                 </button>
                 <p className="mt-2 text-center text-xs text-[#A1A1AA]">Carte, Apple Pay, Google Pay et moyens disponibles sur votre compte Stripe.</p>
-                <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <div className="mt-3 grid gap-3 sm:grid-cols-3">
                   <button
                     type="button"
                     onClick={() => chooseDeferredPayment('cash')}
                     disabled={Boolean(actionLoading)}
                     className="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg border border-[#D4AF37]/50 px-4 text-sm font-semibold text-[#F3D67A]"
                   >
-                    <Wallet size={18} /> Payer au chauffeur
+                    <Wallet size={18} /> Espèces + acompte 20 %
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => chooseDeferredPayment('tpe')}
+                    disabled={Boolean(actionLoading)}
+                    className="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg border border-[#D4AF37]/50 px-4 text-sm font-semibold text-[#F3D67A]"
+                  >
+                    <CreditCard size={18} /> TPE + acompte 20 %
                   </button>
                   <button
                     type="button"
@@ -168,9 +219,6 @@ const BookingPaymentSuccess = () => {
                 Acompte payé : {Number(booking.paid_amount || 0).toFixed(2)} € · Solde restant : {Number(booking.remaining_amount || 0).toFixed(2)} €
               </p>
             )}
-            {booking.payment_method === 'cash' && <p className="mt-6 rounded-lg bg-[#D4AF37]/10 p-4 text-[#F3D67A]">Paiement au chauffeur sélectionné.</p>}
-            {booking.payment_method === 'invoice' && <p className="mt-6 rounded-lg bg-[#D4AF37]/10 p-4 text-[#F3D67A]">Paiement sur facture sélectionné. Notre équipe pourra préparer votre facture entreprise.</p>}
-
             {!booking.client_id && (
               <div className="mt-7 rounded-xl border border-[#D4AF37]/30 bg-[#D4AF37]/10 p-5">
                 <h2 className="font-semibold text-white">Créez votre compte en 30 secondes</h2>

@@ -22,7 +22,7 @@ import AddressAutocomplete from '@/components/AddressAutocomplete';
 import BookingTermsAcceptance from '@/components/BookingTermsAcceptance';
 import useBookingRoute from '@/hooks/useBookingRoute';
 import useBookingTerms from '@/hooks/useBookingTerms';
-import { bookingCoordinates } from '@/utils/bookingMap';
+import { bookingCoordinates, getAddressTransportKind } from '@/utils/bookingMap';
 import { getVehicleCategoryPresentation } from '@/utils/vehicleCategories';
 import {
   API_URL,
@@ -80,6 +80,36 @@ const pages = {
     seoTitle: 'Transfert Disneyland Paris : prix fixe 70 € | Econnect VTC',
     seoDescription: 'Transfert VTC Disneyland Paris vers Paris, CDG ou Orly. Prix fixe de 70 € en berline et 110 € en Van 7 places.',
   },
+  luxe: {
+    path: '/chauffeur-prive-luxe',
+    eyebrow: 'Service chauffeur privé luxe',
+    title: 'Chauffeur privé luxe à Paris',
+    highlightedTitle: 'L’excellence du trajet sur mesure',
+    description: 'Classe E / EQS, Classe S, Classe V - Vito et SUV Prestige. Discrétion, ponctualité et confort absolu.',
+    priceCards: [],
+    seoTitle: 'Chauffeur Privé Luxe Paris | Classe E, Classe S, Classe V, SUV Prestige - Econnect VTC',
+    seoDescription: 'Chauffeur privé luxe à Paris. Classe E / EQS, Classe S, Classe V - Vito, SUV Prestige Range Rover. Transfert aéroport VIP, business, mariage et mise à disposition.',
+  },
+};
+
+const LUXE_CATEGORY_NAMES = ['Berline', 'Luxe', 'Van', 'Green'];
+const LUXE_CATEGORY_LABELS = {
+  Berline: 'Classe E / EQS',
+  Luxe: 'Classe S',
+  Van: 'Classe V - Vito',
+  Green: 'SUV Prestige',
+};
+const LUXE_CATEGORY_CAPACITY = {
+  Berline: 3,
+  Luxe: 3,
+  Van: 7,
+  Green: 4,
+};
+
+const estimateCapacity = (estimate, variant) => {
+  const backendName = getVehicleCategoryPresentation(estimate?.category_name)?.backendName;
+  if (variant === 'luxe') return LUXE_CATEGORY_CAPACITY[backendName] || 1;
+  return backendName === 'Berline' ? 4 : 7;
 };
 
 const proofItems = [
@@ -122,13 +152,8 @@ const faqItems = [
   },
 ];
 
-const isAirportAddress = (address) => /aéroport|aeroport|airport|cdg|orly|beauvais|roissy|terminal/i.test(
-  `${address?.label || ''} ${address?.kind || ''}`
-);
-
-const isStationAddress = (address) => /gare|station|railway|train_station/i.test(
-  `${address?.label || ''} ${address?.kind || ''}`
-);
+const isAirportAddress = (address) => getAddressTransportKind(address) === 'airport';
+const isStationAddress = (address) => getAddressTransportKind(address) === 'station';
 
 const updateMetadata = (config) => {
   const previousTitle = document.title;
@@ -180,7 +205,7 @@ const updateMetadata = (config) => {
   };
 };
 
-const AdsLandingPage = ({ variant = 'paris' }) => {
+const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
   const navigate = useNavigate();
   const [config, setConfig] = useState(pages[variant] || pages.paris);
   const [form, setForm] = useState({
@@ -200,11 +225,25 @@ const AdsLandingPage = ({ variant = 'paris' }) => {
   const [routeSummary, setRouteSummary] = useState(null);
   const [estimates, setEstimates] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState('');
+  const [preferredLuxeCategory, setPreferredLuxeCategory] = useState('Berline');
   const [quoteLoading, setQuoteLoading] = useState(false);
   const [bookingLoading, setBookingLoading] = useState(false);
   const [error, setError] = useState('');
   const [confirmation, setConfirmation] = useState(null);
   const consent = useBookingTerms();
+
+  useEffect(() => {
+    if (variant !== 'luxe') return undefined;
+    const selectCategory = (event) => {
+      const nextCategory = event?.detail?.category;
+      if (LUXE_CATEGORY_NAMES.includes(nextCategory)) {
+        setPreferredLuxeCategory(nextCategory);
+        document.getElementById('devis-vtc')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    };
+    window.addEventListener('econnect:luxe-category', selectCategory);
+    return () => window.removeEventListener('econnect:luxe-category', selectCategory);
+  }, [variant]);
 
   useEffect(() => {
     const fallback = pages[variant] || pages.paris;
@@ -275,6 +314,20 @@ const AdsLandingPage = ({ variant = 'paris' }) => {
   const selectedEstimate = estimates.find((estimate) => estimate.category_id === selectedCategory) || null;
 
   useEffect(() => {
+    if (variant !== 'luxe' || !estimates.length) return;
+    const preferredEstimate = estimates.find((estimate) => (
+      getVehicleCategoryPresentation(estimate.category_name)?.backendName === preferredLuxeCategory
+      && Number(form.passengers) <= estimateCapacity(estimate, variant)
+    ));
+    const fallbackEstimate = estimates.find((estimate) => (
+      Number(form.passengers) <= estimateCapacity(estimate, variant)
+    ));
+    if (preferredEstimate || fallbackEstimate) {
+      setSelectedCategory((preferredEstimate || fallbackEstimate).category_id);
+    }
+  }, [estimates, form.passengers, preferredLuxeCategory, variant]);
+
+  useEffect(() => {
     if (!selectedEstimate) return;
     trackPriceShown({
       pickup: form.pickup,
@@ -318,25 +371,34 @@ const AdsLandingPage = ({ variant = 'paris' }) => {
       const { data } = await axios.post(`${API_URL}/api/estimate-price?${params.toString()}`, {}, {
         withCredentials: true,
       });
-      const available = (Array.isArray(data) ? data : []).filter((estimate) => (
-        ['Berline', 'Van'].includes(
-          getVehicleCategoryPresentation(estimate.category_name)?.backendName
-        )
-        && Number.isFinite(estimate.final_price)
-      ));
+      const allowedCategories = variant === 'luxe' ? LUXE_CATEGORY_NAMES : ['Berline', 'Van'];
+      const available = (Array.isArray(data) ? data : [])
+        .filter((estimate) => (
+          allowedCategories.includes(
+            getVehicleCategoryPresentation(estimate.category_name)?.backendName
+          )
+          && Number.isFinite(estimate.final_price)
+        ))
+        .sort((left, right) => (
+          allowedCategories.indexOf(getVehicleCategoryPresentation(left.category_name)?.backendName)
+          - allowedCategories.indexOf(getVehicleCategoryPresentation(right.category_name)?.backendName)
+        ));
       if (!available.length) {
         trackQuoteError('no_rate');
         throw new Error('Aucun tarif public n’est disponible pour ce trajet.');
       }
       setEstimates(available);
-      const preferred = Number(form.passengers) > 4
-        ? available.find((estimate) => (
-          getVehicleCategoryPresentation(estimate.category_name)?.backendName === 'Van'
-        ))
-        : available.find((estimate) => (
-          getVehicleCategoryPresentation(estimate.category_name)?.backendName === 'Berline'
-        ));
-      setSelectedCategory((preferred || available[0]).category_id);
+      const preferredBackendName = variant === 'luxe'
+        ? preferredLuxeCategory
+        : Number(form.passengers) > 4 ? 'Van' : 'Berline';
+      const passengerCount = Number(form.passengers);
+      const eligible = available.filter((estimate) => (
+        passengerCount <= estimateCapacity(estimate, variant)
+      ));
+      const preferred = eligible.find((estimate) => (
+        getVehicleCategoryPresentation(estimate.category_name)?.backendName === preferredBackendName
+      ));
+      setSelectedCategory((preferred || eligible[0])?.category_id || '');
       document.getElementById('prix-vtc')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     } catch (err) {
       trackQuoteError('pricing_unavailable');
@@ -374,6 +436,10 @@ const AdsLandingPage = ({ variant = 'paris' }) => {
     }
     if (!selectedEstimate || !routeSummary || !bookingRoute.geocoded) {
       setError('Calculez le prix et sélectionnez votre véhicule avant de réserver.');
+      return;
+    }
+    if (Number(form.passengers) > estimateCapacity(selectedEstimate, variant)) {
+      setError('Cette gamme ne peut pas accueillir le nombre de passagers indiqué.');
       return;
     }
     if (!form.name.trim() || !form.phone.trim() || !form.email.trim() || !form.date || !form.time) {
@@ -447,9 +513,11 @@ const AdsLandingPage = ({ variant = 'paris' }) => {
     document.getElementById('devis-vtc')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
+  const Root = embedded ? 'div' : 'main';
+
   return (
-    <main className="ads-landing min-h-screen overflow-x-hidden bg-[#080808] text-white">
-      <header className="border-b border-white/10 bg-[#080808]/95">
+    <Root className={`ads-landing ${embedded ? 'ads-landing-embedded' : 'min-h-screen'} overflow-x-hidden bg-[#080808] text-white`}>
+      <header className="ads-landing-header border-b border-white/10 bg-[#080808]/95">
         <div className="app-shell flex min-h-20 items-center justify-between gap-3 py-3 sm:min-h-24">
           <Link to="/fr" className="shrink-0 rounded-xl border border-[#D4AF37]/20 bg-[#111] px-3 py-2">
             <LogoDisplay className="h-9 w-32 sm:h-10 sm:w-40" priority />
@@ -478,14 +546,14 @@ const AdsLandingPage = ({ variant = 'paris' }) => {
         </div>
       </header>
 
-      <section className="relative isolate overflow-hidden border-b border-white/5">
+      <section className="ads-landing-quote-section relative isolate overflow-hidden border-b border-white/5">
         <div className="absolute inset-0 -z-20 bg-[radial-gradient(circle_at_15%_20%,rgba(212,175,55,0.16),transparent_35%),linear-gradient(135deg,#080808_0%,#15120b_52%,#080808_100%)]" />
         <div
           className="absolute inset-y-0 right-0 -z-10 hidden w-1/2 bg-cover bg-center opacity-20 lg:block"
           style={{ backgroundImage: `url("${getPublicAssetUrl('/photo/transfert_aeroport.png')}")` }}
         />
-        <div className="app-shell grid gap-10 py-12 md:py-16 lg:grid-cols-[minmax(0,1.05fr)_minmax(22rem,0.78fr)] lg:items-start lg:gap-12 lg:py-20">
-          <div className="self-center lg:pb-10">
+        <div className="ads-landing-booking-grid app-shell grid gap-10 py-12 md:py-16 lg:grid-cols-[minmax(0,1.05fr)_minmax(22rem,0.78fr)] lg:items-start lg:gap-12 lg:py-20">
+          <div className="ads-landing-hero-copy self-center lg:pb-10">
             <p className="mb-5 text-xs font-semibold uppercase tracking-[0.28em] text-[#D4AF37] sm:text-sm">{config.eyebrow}</p>
             <h1 className="max-w-3xl text-4xl font-bold leading-[1.02] tracking-tight sm:text-5xl lg:text-6xl">
               {config.title}
@@ -619,8 +687,11 @@ const AdsLandingPage = ({ variant = 'paris' }) => {
                   {estimates.map((estimate) => {
                     const selected = estimate.category_id === selectedCategory;
                     const presentation = getVehicleCategoryPresentation(estimate.category_name);
-                    const displayName = presentation?.displayName || estimate.category_name;
-                    const unavailable = presentation?.backendName === 'Berline' && Number(form.passengers) > 4;
+                    const displayName = variant === 'luxe'
+                      ? (LUXE_CATEGORY_LABELS[presentation?.backendName] || presentation?.displayName || estimate.category_name)
+                      : (presentation?.displayName || estimate.category_name);
+                    const quoteOnly = variant === 'luxe' && presentation?.backendName === 'Green';
+                    const unavailable = Number(form.passengers) > estimateCapacity(estimate, variant);
                     return (
                       <button
                         key={estimate.category_id}
@@ -633,9 +704,11 @@ const AdsLandingPage = ({ variant = 'paris' }) => {
                       >
                         <span>
                           <span className="block font-semibold">{displayName}</span>
-                          <span className="text-xs text-[#AFAFAF]">{unavailable ? '7 passagers maximum avec le Van' : estimate.rate_label}</span>
+                          <span className="text-xs text-[#AFAFAF]">{quoteOnly ? 'Tarif confirmé sur devis' : unavailable ? '7 passagers maximum avec le Van' : estimate.rate_label}</span>
                         </span>
-                        <span className="text-2xl font-bold text-[#F3D67A]">{Number(estimate.final_price).toFixed(0)} €</span>
+                        <span className="text-2xl font-bold text-[#F3D67A]">
+                          {quoteOnly ? 'Sur devis' : `${Number(estimate.final_price).toFixed(0)} €`}
+                        </span>
                       </button>
                     );
                   })}
@@ -646,13 +719,26 @@ const AdsLandingPage = ({ variant = 'paris' }) => {
                   <input required type="email" name="email" value={form.email} onChange={updateField} autoComplete="email" placeholder="Email" className="ads-input" />
                   <input required type="tel" name="phone" value={form.phone} onChange={updateField} autoComplete="tel" inputMode="tel" placeholder="Téléphone" className="ads-input" />
                   <select name="paymentMethod" value={form.paymentMethod} onChange={updateField} className="ads-input" aria-label="Mode de paiement">
-                    <option value="cb">Carte bancaire</option>
-                    <option value="cash">Espèces au chauffeur</option>
+                    <option value="cash">Espèces + acompte de 20 %</option>
+                    <option value="tpe">TPE au chauffeur + acompte de 20 %</option>
+                    <option value="cb">Carte bancaire — paiement intégral</option>
+                    <option value="invoice">Paiement sur facture</option>
                   </select>
                   <BookingTermsAcceptance consent={consent} />
                 </div>
 
-                {confirmation ? (
+                {selectedEstimate && variant === 'luxe'
+                  && getVehicleCategoryPresentation(selectedEstimate.category_name)?.backendName === 'Green' ? (
+                    <a
+                      href={`https://wa.me/${WHATSAPP_PHONE}?text=${encodeURIComponent(`${whatsappMessage}\nVéhicule : SUV Prestige`)}`}
+                      onClick={() => trackWhatsAppClick('luxe_suv_quote')}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-4 inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-[#C9A86A] px-5 font-bold text-white hover:brightness-110"
+                    >
+                      <WhatsappLogo size={20} weight="fill" /> Demander un devis SUV Prestige
+                    </a>
+                  ) : confirmation ? (
                   <div role="status" className="mt-4 rounded-xl border border-green-400/30 bg-green-950/30 p-4 text-green-100">
                     Réservation enregistrée sous la référence <strong>#{confirmation.id.slice(0, 6).toUpperCase()}</strong>. Une confirmation est envoyée par email.
                   </div>
@@ -660,10 +746,19 @@ const AdsLandingPage = ({ variant = 'paris' }) => {
                   <button
                     type="button"
                     onClick={bookOnline}
-                    disabled={bookingLoading || !selectedEstimate || !consent.ready}
-                    className="mt-4 inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-[#25D366] px-5 font-bold text-white transition hover:bg-[#20bc5a] disabled:cursor-not-allowed disabled:opacity-60"
+                    disabled={
+                      bookingLoading
+                      || !selectedEstimate
+                      || !consent.ready
+                      || Number(form.passengers) > estimateCapacity(selectedEstimate, variant)
+                    }
+                    className="mt-4 inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#B99136] to-[#E5C86A] px-5 font-bold text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
                   >
-                    {bookingLoading ? 'Réservation en cours…' : `Réserver en ligne · ${selectedEstimate ? Number(selectedEstimate.final_price).toFixed(0) : ''} €`}
+                    {bookingLoading
+                      ? 'Réservation en cours…'
+                      : variant === 'luxe'
+                        ? `Réserver en Prestige · ${selectedEstimate ? Number(selectedEstimate.final_price).toFixed(2).replace('.', ',') : ''} €`
+                        : `Réserver en ligne · ${selectedEstimate ? Number(selectedEstimate.final_price).toFixed(0) : ''} €`}
                   </button>
                 )}
                 <div className="mt-3 grid grid-cols-2 gap-3">
@@ -793,7 +888,7 @@ const AdsLandingPage = ({ variant = 'paris' }) => {
         </div>
       </footer>
 
-    </main>
+    </Root>
   );
 };
 

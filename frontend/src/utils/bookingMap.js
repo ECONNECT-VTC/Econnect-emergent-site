@@ -10,6 +10,31 @@ export const isCoordinate = (position) => Array.isArray(position)
 export const isAddress = (address) => typeof address?.label === 'string'
   && address.label.trim().length > 0 && isCoordinate(address.position);
 
+const normalizeLocationText = (value) => String(value || '')
+  .normalize('NFD')
+  .replace(/[\u0300-\u036f]/g, '')
+  .toLowerCase();
+
+export const getAddressTransportKind = (address) => {
+  const label = normalizeLocationText(address?.label);
+  const kind = normalizeLocationText(address?.kind).replace(/-/g, '_');
+  const airportKinds = new Set(['airport', 'aerodrome', 'aeroway']);
+  const stationKinds = new Set(['railway_station', 'train_station']);
+  if (
+    airportKinds.has(kind)
+    || /\b(aeroport|airport|cdg|orly|beauvais|roissy|charles de gaulle)\b/.test(label)
+  ) {
+    return 'airport';
+  }
+  if (
+    stationKinds.has(kind)
+    || /\b(gare|train station|railway station|station ferroviaire)\b/.test(label)
+  ) {
+    return 'station';
+  }
+  return null;
+};
+
 export const bookingCoordinates = (addresses) => {
   if (!isAddress(addresses?.pickup) || !isAddress(addresses?.dropoff)) {
     throw new Error('Choisissez et géocodez les adresses de départ et d’arrivée.');
@@ -56,11 +81,16 @@ const readAddresses = (data) => {
       properties.name, street, properties.postcode, properties.city || properties.town || properties.village,
       properties.country,
     ].filter(Boolean))].join(', ');
+    const osmKind = properties.osm_key === 'railway' && properties.osm_value === 'station'
+      ? 'train_station'
+      : properties.osm_key === 'aeroway' || properties.osm_value === 'aerodrome'
+        ? 'airport'
+        : properties.osm_value || properties.type || null;
     return {
       label,
       position: coordinates ? [coordinates[1], coordinates[0]] : null,
       postcode: properties.postcode || null,
-      kind: properties.osm_value || properties.type || null,
+      kind: osmKind,
     };
   }).filter(isAddress);
 };
