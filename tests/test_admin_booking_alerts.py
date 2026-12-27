@@ -16,6 +16,110 @@ import server  # noqa: E402
 
 
 class TestAdminBookingAlerts(unittest.IsolatedAsyncioTestCase):
+    async def test_new_booking_alert_contains_actionable_booking_details(self):
+        booking = {
+            "id": "1234567890abcdef",
+            "client_name": "Jean Dupont",
+            "client_phone": "06 12 34 56 78",
+            "client_email": "jean@example.com",
+            "pickup_address": "12 rue du Centre, 93220 Gagny, France",
+            "dropoff_address": "10 avenue des Champs-Élysées, 75008 Paris, France",
+            "pickup_date": "20/06/2027",
+            "pickup_time": "10:30",
+            "estimated_price": 40,
+            "payment_status": "pending",
+            "transfer_type": "disposition",
+            "disposition_hours": 4,
+            "vehicle_category_name": "Comfort Classique",
+            "passenger_count": 3,
+            "luggage_count": 2,
+            "landing_page_path": "/vtc-paris",
+            "utm_source": "google",
+            "utm_campaign": "paris-vtc",
+            "gclid": "test-gclid",
+            "notes": "Accueil avec pancarte",
+        }
+
+        with patch.object(server, "send_booking_alert_email", AsyncMock(return_value=True)) as send:
+            self.assertTrue(await server.send_admin_booking_alert(booking, "new_booking"))
+
+        subject, html = send.await_args.args
+        self.assertIn("Nouvelle demande NON PAYÉE", subject)
+        self.assertIn("Gagny → Paris", subject)
+        self.assertIn("40 €", subject)
+        self.assertIn('href="tel:0612345678"', html)
+        self.assertIn('href="mailto:jean@example.com"', html)
+        self.assertIn("Non payé - en attente Stripe", html)
+        self.assertIn("Mise à disposition (4 h)", html)
+        self.assertIn("Comfort Classique", html)
+        self.assertIn("Accueil avec pancarte", html)
+        self.assertIn("utm_source=google", html)
+        self.assertIn("Ouvrir l'administration", html)
+
+    async def test_invoice_booking_is_not_described_as_waiting_for_stripe(self):
+        booking = {
+            "id": "1234567890abcdef",
+            "client_name": "Jean Dupont",
+            "client_email": "jean@example.com",
+            "client_phone": "0612345678",
+            "pickup_address": "Gagny",
+            "dropoff_address": "Paris",
+            "pickup_date": "20/06/2027",
+            "pickup_time": "10:30",
+            "estimated_price": 40,
+            "payment_status": "pending",
+            "payment_method": "invoice",
+            "transfer_type": "simple",
+        }
+
+        with patch.object(server, "send_booking_alert_email", AsyncMock(return_value=True)) as send:
+            await server.send_admin_booking_alert(booking, "new_booking")
+
+        self.assertIn("Non payé - paiement sur facture", send.await_args.args[1])
+        self.assertNotIn("en attente Stripe", send.await_args.args[1])
+
+    async def test_new_booking_subject_removes_address_line_breaks(self):
+        booking = {
+            "id": "1234567890abcdef",
+            "client_name": "Jean Dupont",
+            "client_email": "jean@example.com",
+            "client_phone": "0612345678",
+            "pickup_address": "Gagny\nBcc: attack@example.com",
+            "dropoff_address": "Paris",
+            "pickup_date": "20/06/2027",
+            "pickup_time": "10:30",
+            "estimated_price": 40,
+            "payment_status": "pending",
+            "transfer_type": "simple",
+        }
+
+        with patch.object(server, "send_booking_alert_email", AsyncMock(return_value=True)) as send:
+            await server.send_admin_booking_alert(booking, "new_booking")
+
+        self.assertNotIn("\n", send.await_args.args[0])
+        self.assertNotIn("\r", send.await_args.args[0])
+
+    async def test_payment_confirmation_alert_is_short_and_clickable(self):
+        booking = {
+            "id": "1234567890abcdef",
+            "client_name": "Jean Dupont",
+            "client_phone": "+33 6 12 34 56 78",
+        }
+
+        with patch.object(server, "send_booking_alert_email", AsyncMock(return_value=True)) as send:
+            self.assertTrue(await server.send_admin_booking_alert(
+                booking,
+                "payment_confirmed",
+                payment_amount=40,
+            ))
+
+        subject, html = send.await_args.args
+        self.assertIn("Paiement confirmé", subject)
+        self.assertIn("40 €", subject)
+        self.assertIn('href="tel:+33612345678"', html)
+        self.assertIn("12345678", html)
+        self.assertNotIn("Ouvrir l'administration", html)
+
     async def test_admin_can_request_a_real_alert_delivery_test(self):
         with (
             patch.object(server, "require_admin", AsyncMock(return_value={"id": "admin", "name": "Admin"})),

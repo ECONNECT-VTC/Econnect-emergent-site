@@ -301,6 +301,7 @@ class TestStripeCheckoutFlow(unittest.IsolatedAsyncioTestCase):
         }
 
         with patch.object(server, "db", fake_db), \
+             patch.object(server, "_notify_admin_payment_confirmation", AsyncMock(return_value=True)) as admin_alert, \
              patch.object(server, "send_booking_confirmation_to_client", AsyncMock()) as send_email:
             booking, was_updated = await server._mark_booking_paid(checkout_session)
             booking_repeat, was_updated_repeat = await server._mark_booking_paid(checkout_session)
@@ -314,6 +315,30 @@ class TestStripeCheckoutFlow(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(booking["id"], booking_id)
         self.assertEqual(booking_repeat["id"], booking_id)
         self.assertEqual(send_email.await_count, 1)
+        self.assertEqual(admin_alert.await_count, 2)
+
+    async def test_admin_payment_confirmation_email_is_claimed_and_idempotent(self):
+        bookings = InMemoryBookingsCollection()
+        booking_id = "booking_admin_payment"
+        await bookings.insert_one({
+            "id": booking_id,
+            "stripe_payment_intent_id": "pi_admin_payment",
+            "stripe_checkout_session_id": "cs_admin_payment",
+        })
+        fake_db = SimpleNamespace(bookings=bookings)
+
+        with patch.object(server, "db", fake_db), \
+             patch.object(server, "_notify_admin_booking_alert", AsyncMock(return_value=True)) as send:
+            first = await bookings.find_one({"id": booking_id}, {"_id": 0})
+            self.assertTrue(await server._notify_admin_payment_confirmation(first, 40.0))
+            updated = await bookings.find_one({"id": booking_id}, {"_id": 0})
+            self.assertFalse(await server._notify_admin_payment_confirmation(updated, 40.0))
+
+        send.assert_awaited_once_with(first, "payment_confirmed", payment_amount=40.0)
+        self.assertEqual(
+            bookings.docs[booking_id]["admin_payment_confirmation_id"],
+            "pi_admin_payment",
+        )
 
     async def test_confirm_booking_payment_retrieves_and_validates_session(self):
         bookings = InMemoryBookingsCollection()

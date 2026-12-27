@@ -424,6 +424,11 @@ class PublicBookingCreate(BookingCreate):
     client_phone: str = Field(min_length=6, max_length=30)
     payment_method: Optional[str] = Field(default=None, max_length=30)
     landing_page: Optional[str] = Field(default=None, max_length=30)
+    landing_page_path: Optional[str] = Field(default=None, max_length=200)
+    booking_request_type: Optional[str] = Field(default=None, max_length=30)
+    utm_source: Optional[str] = Field(default=None, max_length=200)
+    utm_campaign: Optional[str] = Field(default=None, max_length=200)
+    gclid: Optional[str] = Field(default=None, max_length=255)
     success_path: Optional[str] = "/fr/booking/confirmation"
     cancel_path: Optional[str] = "/fr/booking/cancel"
 
@@ -3841,10 +3846,12 @@ async def send_admin_booking_alert(
     event: str,
     reason: Optional[str] = None,
     actor_name: Optional[str] = None,
+    payment_amount: Optional[float] = None,
 ) -> bool:
     reference = booking_short_reference(booking.get("id"))
     event_labels = {
         "new_booking": "Nouvelle demande de course",
+        "payment_confirmed": "Paiement confirmé",
         "booking_modified": "Modification d'une course",
         "client_cancellation": "Demande d'annulation client",
         "driver_cancellation": "Retrait chauffeur — course à réaffecter",
@@ -3853,6 +3860,163 @@ async def send_admin_booking_alert(
         "booking_completed": "Course terminée",
     }
     title = event_labels.get(event, "Alerte course")
+
+    def admin_booking_path() -> str:
+        stored_path = str(booking.get("landing_page_path") or "").strip()
+        if stored_path.startswith("/"):
+            return stored_path
+        page_paths = {
+            "paris": "/vtc-paris",
+            "airport": "/vtc-aeroport-paris",
+            "disneyland": "/vtc-disneyland-paris",
+            "luxe": "/chauffeur-prive-luxe",
+        }
+        return page_paths.get(str(booking.get("landing_page") or "").strip(), "Compte client / site")
+
+    def display_request_type() -> str:
+        request_type = str(booking.get("booking_request_type") or "").strip().lower()
+        if booking.get("transfer_type") == "disposition" or request_type == "mise_a_disposition":
+            hours = booking.get("disposition_hours")
+            hours_label = f"{float(hours):g}" if hours is not None else "durée à confirmer"
+            return f"Mise à disposition ({hours_label} h)"
+        if request_type in {"immediate", "immediat", "trajet_immediat"}:
+            return "Trajet immédiat"
+        return "Trajet"
+
+    def amount_label(amount: Any) -> str:
+        try:
+            value = float(amount)
+        except (TypeError, ValueError):
+            return "À confirmer"
+        return f"{value:.2f}".rstrip("0").rstrip(".").replace(".", ",") + " €"
+
+    def route_short_label(address: Any) -> str:
+        text = str(address or "").strip()
+        postcode_city = re.search(r"\b\d{5}\s+([^,\d]+)", text)
+        if postcode_city:
+            return " ".join(postcode_city.group(1).split())
+        parts = [part.strip() for part in text.split(",") if part.strip()]
+        if len(parts) > 1:
+            return " ".join((re.sub(r"^\d{5}\s+", "", parts[-2]).strip() or parts[-1]).split())
+        return " ".join(parts[0].split()) if parts else "Adresse à confirmer"
+
+    def linked_value(value: Any, href: str) -> str:
+        label = html_escape(str(value or "-"))
+        safe_href = html_escape(href, quote=True)
+        return f'<a href="{safe_href}" style="color:#F3D67A;text-decoration:underline;">{label}</a>'
+
+    def count_label(value: Any, default: int) -> str:
+        try:
+            return str(max(int(value), 0))
+        except (TypeError, ValueError):
+            return str(default)
+
+    if event == "payment_confirmed":
+        amount = payment_amount if payment_amount is not None else booking.get("paid_amount")
+        phone = str(booking.get("client_phone") or "")
+        phone_href = re.sub(r"[^\d+]", "", phone)
+        payment_rows = [
+            ("Référence", html_escape(reference)),
+            ("Client", html_escape(str(booking.get("client_name") or "-"))),
+            (
+                "Téléphone",
+                linked_value(phone or "-", f"tel:{phone_href}") if phone_href else "-",
+            ),
+            ("Montant", html_escape(amount_label(amount))),
+        ]
+        rows_html = "".join(
+            f'<tr><td style="padding:6px 0;color:#A1A1AA;width:40%;">{label}</td>'
+            f'<td style="padding:6px 0;color:#FAFAFA;">{value}</td></tr>'
+            for label, value in payment_rows
+        )
+        html_content = build_email_html(
+            title="Paiement confirmé",
+            body_html=(
+                f"<p>Le paiement Stripe de la course <strong>#{html_escape(reference)}</strong> est confirmé.</p>"
+                f'<table cellpadding="0" cellspacing="0" border="0" width="100%">{rows_html}</table>'
+            ),
+        )
+        return await send_booking_alert_email(
+            f"Paiement confirmé - #{reference} - {amount_label(amount)}",
+            html_content,
+        )
+
+    if event == "new_booking":
+        payment_paid = booking.get("payment_status") == "paid"
+        payment_method = normalize_payment_method_code(booking.get("payment_method"))
+        payment_label = (
+            "Payé"
+            if payment_paid
+            else "Non payé - paiement sur facture"
+            if payment_method == "invoice"
+            else "Non payé - en attente Stripe"
+        )
+        phone = str(booking.get("client_phone") or "")
+        phone_href = re.sub(r"[^\d+]", "", phone)
+        email = str(booking.get("client_email") or "")
+        total_amount = amount_label(booking.get("estimated_price"))
+        origin_parts = [admin_booking_path()]
+        for label, key in (
+            ("utm_source", "utm_source"),
+            ("utm_campaign", "utm_campaign"),
+            ("gclid", "gclid"),
+        ):
+            value = booking.get(key)
+            if value:
+                origin_parts.append(f"{label}={value}")
+        rows = [
+            ("Référence", html_escape(reference)),
+            ("Client", html_escape(str(booking.get("client_name") or "-"))),
+            ("Téléphone", linked_value(phone or "-", f"tel:{phone_href}") if phone_href else "-"),
+            ("E-mail", linked_value(email or "-", f"mailto:{email}") if email else "-"),
+            ("Prix total", html_escape(total_amount)),
+            ("Statut de paiement", html_escape(payment_label)),
+            ("Type de demande", html_escape(display_request_type())),
+            (
+                "Véhicule",
+                html_escape(str(
+                    booking.get("vehicle_category_name")
+                    or booking.get("vehicle_category_id")
+                    or "-"
+                )),
+            ),
+            ("Passagers", count_label(booking.get("passenger_count"), 1)),
+            ("Valises", count_label(booking.get("luggage_count"), 0)),
+            ("Départ", html_escape(str(booking.get("pickup_address") or "-"))),
+            ("Arrivée", html_escape(str(booking.get("dropoff_address") or "-"))),
+            (
+                "Prise en charge",
+                html_escape(
+                    f"{booking.get('pickup_date') or '-'} à {booking.get('pickup_time') or '-'}"
+                ),
+            ),
+            ("Origine", html_escape(" · ".join(origin_parts))),
+        ]
+        if booking.get("notes"):
+            rows.append(("Notes / demandes particulières", html_escape(str(booking.get("notes")))))
+        rows_html = "".join(
+            f'<tr><td style="padding:6px 0;color:#A1A1AA;width:40%;vertical-align:top;">'
+            f'{label}</td><td style="padding:6px 0;color:#FAFAFA;word-break:break-word;">'
+            f'{value}</td></tr>'
+            for label, value in rows
+        )
+        subject_state = "PAYÉE" if payment_paid else "NON PAYÉE"
+        pickup_label = route_short_label(booking.get("pickup_address"))
+        dropoff_label = route_short_label(booking.get("dropoff_address"))
+        html_content = build_email_html(
+            title=title,
+            body_html=(
+                f"<p>Nouvelle demande <strong>#{html_escape(reference)}</strong> à traiter.</p>"
+                f'<table cellpadding="0" cellspacing="0" border="0" width="100%">{rows_html}</table>'
+            ),
+            cta_label="Ouvrir l'administration",
+            cta_url=f"{FRONTEND_URL}/fr/admin/bookings",
+        )
+        return await send_booking_alert_email(
+            f"Nouvelle demande {subject_state} - {pickup_label} → {dropoff_label} - {total_amount}",
+            html_content,
+        )
+
     rows = [
         ("Référence", reference),
         ("Client", booking.get("client_name") or "-"),
@@ -3889,15 +4053,81 @@ async def _notify_admin_booking_alert(
     event: str,
     reason: Optional[str] = None,
     actor_name: Optional[str] = None,
+    payment_amount: Optional[float] = None,
 ) -> bool:
     try:
-        sent = await send_admin_booking_alert(booking, event, reason=reason, actor_name=actor_name)
+        sent = await send_admin_booking_alert(
+            booking,
+            event,
+            reason=reason,
+            actor_name=actor_name,
+            payment_amount=payment_amount,
+        )
         if not sent:
             logger.warning("Administrator booking alert was not sent for booking %s (%s)", booking.get("id"), event)
         return sent
     except Exception:
         logger.exception("Failed to prepare administrator booking alert for %s", booking.get("id"))
         return False
+
+
+async def _notify_admin_payment_confirmation(
+    booking: dict,
+    payment_amount: Optional[float],
+) -> bool:
+    booking_id = booking.get("id")
+    notification_id = (
+        booking.get("stripe_payment_intent_id")
+        or booking.get("stripe_checkout_session_id")
+    )
+    if not booking_id or not notification_id:
+        return False
+    if booking.get("admin_payment_confirmation_id") == notification_id:
+        return False
+
+    now = datetime.now(timezone.utc)
+    token = str(uuid.uuid4())
+    result = await db.bookings.update_one(
+        {
+            "id": booking_id,
+            "admin_payment_confirmation_id": {"$ne": notification_id},
+            "$or": [
+                {"admin_payment_confirmation_pending": {"$exists": False}},
+                {"admin_payment_confirmation_pending.claimed_at": {"$lt": now - timedelta(minutes=10)}},
+            ],
+        },
+        {
+            "$set": {
+                "admin_payment_confirmation_pending": {
+                    "token": token,
+                    "claimed_at": now,
+                    "notification_id": notification_id,
+                },
+            },
+        },
+    )
+    if result.modified_count != 1:
+        return False
+
+    sent = await _notify_admin_booking_alert(
+        booking,
+        "payment_confirmed",
+        payment_amount=payment_amount,
+    )
+    if sent:
+        await db.bookings.update_one(
+            {
+                "id": booking_id,
+                "admin_payment_confirmation_pending.token": token,
+            },
+            {
+                "$set": {"admin_payment_confirmation_id": notification_id},
+                "$unset": {"admin_payment_confirmation_pending": ""},
+            },
+        )
+    else:
+        await release_booking_email(booking_id, "admin_payment_confirmation", token)
+    return sent
 
 
 async def claim_booking_email(booking_id: str, driver_id: str, flag: str, sent_value: Any):
@@ -5465,6 +5695,12 @@ def _build_guest_booking_doc(
             if payment_method == "cb"
             else "deposit" if payment_method in {"cash", "tpe"} else "deferred"
         ),
+        "landing_page": booking.landing_page,
+        "landing_page_path": booking.landing_page_path,
+        "booking_request_type": booking.booking_request_type,
+        "utm_source": booking.utm_source,
+        "utm_campaign": booking.utm_campaign,
+        "gclid": booking.gclid,
         "source": "ads_landing" if booking.landing_page else "website_guest",
     }
 
@@ -6168,12 +6404,14 @@ async def _mark_booking_paid(session: dict) -> Tuple[Optional[dict], bool]:
             return None, False
 
         if booking.get("payment_status") == "paid":
+            await _notify_admin_payment_confirmation(booking, paid_amount)
             return booking, False
         if (
             payment_intent_id
             and booking.get("stripe_payment_intent_id") == payment_intent_id
             and booking.get("payment_status") == "partially_paid"
         ):
+            await _notify_admin_payment_confirmation(booking, paid_amount)
             return booking, False
 
         estimated_price = booking.get("estimated_price")
@@ -6227,8 +6465,8 @@ async def _mark_booking_paid(session: dict) -> Tuple[Optional[dict], bool]:
 
         enrich_booking_payment_tracking(booking)
 
-        if booking and booking.get("source") == "ads_landing":
-            await _notify_admin_booking_alert(booking, "new_booking")
+        if booking:
+            await _notify_admin_payment_confirmation(booking, paid_amount)
         if booking and booking.get("client_email"):
             try:
                 await send_booking_confirmation_to_client(booking)
