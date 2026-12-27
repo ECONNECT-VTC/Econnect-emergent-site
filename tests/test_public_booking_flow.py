@@ -182,6 +182,74 @@ def test_public_booking_resolves_legacy_category_without_database_id():
     assert document["vehicle_category_name"] == "Comfort Classique"
 
 
+def test_public_disposition_booking_reuses_hourly_estimate_without_map_route():
+    category = {
+        "name": "Berline",
+        "display_name": "Comfort Classique",
+        "description": "Berline",
+        "price_per_km": 2,
+        "min_fare": 40,
+        "max_passengers": 4,
+        "max_luggage": 2,
+        "is_active": True,
+    }
+    fake_db = SimpleNamespace(vehicle_categories=_VehicleCategories([category]))
+    booking = server.PublicBookingCreate(
+        client_name="Jean Dupont",
+        client_email="jean@example.com",
+        client_phone="0612345678",
+        pickup_address="1 Rue de Rivoli, 75001 Paris",
+        dropoff_address="1 Rue de Rivoli, 75001 Paris",
+        pickup_lat=48.8566,
+        pickup_lng=2.3522,
+        dropoff_lat=48.8566,
+        dropoff_lng=2.3522,
+        pickup_date="20/12/2027",
+        pickup_time="10:30",
+        transfer_type="disposition",
+        disposition_hours=4,
+        vehicle_category_id="berline",
+        estimated_price=160,
+        passenger_count=1,
+        adult_count=1,
+        child_count=0,
+        infant_count=0,
+        terms_accepted=True,
+        terms_version="test",
+    )
+    estimate = server.PriceEstimate(
+        category_id="berline",
+        category_name="Berline",
+        distance_km=0,
+        duration_minutes=240,
+        base_price=160,
+        final_price=160,
+        min_fare=160,
+        price_per_km=2,
+        pricing_basis="hourly",
+        disposition_hours=4,
+        rate_label="40.00€/h × 4h",
+    )
+    calculate_map_route = AsyncMock()
+    calculate_price_estimates = AsyncMock(return_value=[estimate])
+
+    with patch.object(server, "db", fake_db), \
+         patch.object(server, "calculate_map_route", calculate_map_route), \
+         patch.object(server, "calculate_price_estimates", calculate_price_estimates):
+        document, selected = asyncio.run(server._prepare_public_booking(
+            booking,
+            {"terms_accepted": True, "terms_version": "test", "terms_accepted_at": None},
+        ))
+
+    calculate_map_route.assert_not_awaited()
+    calculate_price_estimates.assert_awaited_once()
+    assert calculate_price_estimates.await_args.kwargs["distance_km"] == 0
+    assert calculate_price_estimates.await_args.kwargs["duration_minutes"] == 240
+    assert document["distance_km"] == 0
+    assert document["duration_minutes"] == 240
+    assert selected.final_price == 160
+
+
 def test_guest_can_defer_payment_to_driver_or_invoice():
     bookings = SimpleNamespace(
         find_one=AsyncMock(return_value=_booking_document()),

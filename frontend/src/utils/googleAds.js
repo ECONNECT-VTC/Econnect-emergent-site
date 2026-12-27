@@ -89,16 +89,22 @@ export const trackWhatsAppClick = (source) => trackContactClick('whatsapp_click'
 
 export const trackPhoneClick = (source) => trackContactClick('phone_click', source);
 
-export const trackBookingClick = (source) => {
+export const trackBookingClick = (source, mode) => {
   const clickSource = normalizeClickSource(source);
+  const modeParameters = mode ? { mode } : {};
   return trackGa4Event('booking_click', {
     event_category: 'booking',
     click_source: clickSource,
     event_label: clickSource,
-  }, clickSource);
+    ...modeParameters,
+  }, [clickSource, mode].filter(Boolean).join('_'));
 };
 
-export const trackFormStart = () => trackGa4Event('form_start');
+export const trackFormStart = (mode) => trackGa4Event(
+  'form_start',
+  typeof mode === 'string' && mode ? { mode } : {},
+  typeof mode === 'string' && mode ? mode : 'default',
+);
 
 export const trackPickupSelected = () => trackGa4Event('pickup_selected');
 
@@ -112,6 +118,7 @@ export const trackPriceShown = ({
   transferType = 'simple',
   vehicle,
   price,
+  mode,
 }) => {
   const normalizedPrice = Number(price);
   if (!Number.isFinite(normalizedPrice) || normalizedPrice <= 0) return false;
@@ -119,7 +126,7 @@ export const trackPriceShown = ({
   const tripType = classifyTripType(pickup, dropoff);
   const vehicleType = classifyVehicleType(vehicle);
   const roundedPrice = Number(normalizedPrice.toFixed(2));
-  const signature = [tripType, transferType, vehicleType, String(roundedPrice)].join('_');
+  const signature = [tripType, transferType, vehicleType, String(roundedPrice), mode].filter(Boolean).join('_');
 
   return trackGa4Event('price_shown', {
     trip_type: tripType,
@@ -127,6 +134,7 @@ export const trackPriceShown = ({
     vehicle_type: vehicleType,
     price: roundedPrice,
     currency: 'EUR',
+    ...(mode ? { mode } : {}),
   }, signature);
 };
 
