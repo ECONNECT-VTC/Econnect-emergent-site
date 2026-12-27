@@ -13,6 +13,7 @@ import {
   Receipt,
   ShieldCheck,
   Star,
+  Timer,
   Users,
   WhatsappLogo,
 } from '@phosphor-icons/react';
@@ -24,7 +25,8 @@ import BookingTermsAcceptance from '@/components/BookingTermsAcceptance';
 import { BookingDatePicker, BookingTimePicker } from '@/components/BookingDateTimePicker';
 import useBookingRoute from '@/hooks/useBookingRoute';
 import useBookingTerms from '@/hooks/useBookingTerms';
-import { bookingCoordinates, getAddressTransportKind } from '@/utils/bookingMap';
+import { bookingCoordinates, getAddressTransportKind, isAddress } from '@/utils/bookingMap';
+import { nextParisQuarterHour } from '@/utils/bookingSchedule';
 import { getVehicleCategoryPresentation } from '@/utils/vehicleCategories';
 import { createPublicBookingCheckout } from '@/utils/bookingCheckout';
 import {
@@ -122,16 +124,12 @@ const LUXE_CATEGORY_LUGGAGE_CAPACITY = {
   Van: 8,
 };
 
-const estimateCapacity = (estimate, variant) => {
-  const backendName = getVehicleCategoryPresentation(estimate?.category_name)?.backendName;
-  if (variant === 'luxe') return LUXE_CATEGORY_CAPACITY[backendName] || 1;
-  return backendName === 'Berline' ? 4 : 7;
+const estimateCapacity = (estimate) => {
+  return getVehicleCategoryPresentation(estimate?.category_name)?.passengers || 1;
 };
 
-const estimateLuggageCapacity = (estimate, variant) => {
-  const backendName = getVehicleCategoryPresentation(estimate?.category_name)?.backendName;
-  if (variant === 'luxe') return LUXE_CATEGORY_LUGGAGE_CAPACITY[backendName] || 0;
-  return backendName === 'Berline' ? 4 : 8;
+const estimateLuggageCapacity = (estimate) => {
+  return getVehicleCategoryPresentation(estimate?.category_name)?.luggage || 0;
 };
 
 const PAYMENT_OPTIONS = [
@@ -271,12 +269,18 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
   const [estimates, setEstimates] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState('');
   const [preferredLuxeCategory, setPreferredLuxeCategory] = useState('Green');
+  const [bookingMode, setBookingMode] = useState('trajet');
+  const [immediateTrip, setImmediateTrip] = useState(false);
+  const [dispositionHours, setDispositionHours] = useState('');
   const [quoteLoading, setQuoteLoading] = useState(false);
   const [bookingLoading, setBookingLoading] = useState(false);
   const [error, setError] = useState('');
   const [confirmation, setConfirmation] = useState(null);
   const submitQuoteRef = useRef(null);
   const consent = useBookingTerms();
+  const isParisBooking = variant === 'paris' && !embedded;
+  const isDisposition = isParisBooking && bookingMode === 'mise_a_disposition';
+  const analyticsMode = isDisposition ? 'mise_a_disposition' : immediateTrip ? 'immediat' : 'trajet';
 
   useEffect(() => {
     if (variant !== 'luxe') return undefined;
@@ -333,7 +337,7 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
   }, []);
   const bookingRoute = useBookingRoute({
     pickup: form.pickup,
-    dropoff: form.dropoff,
+    dropoff: isDisposition ? '' : form.dropoff,
     setPickup,
     setDropoff,
     onRouteChange,
@@ -350,14 +354,14 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
   const whatsappMessage = useMemo(() => (
     `Bonjour, je souhaite obtenir mon prix fixe Econnect VTC.\n`
     + `Départ : ${form.pickup}\n`
-    + `Arrivée : ${form.dropoff}\n`
+    + (isDisposition ? `Durée : ${dispositionHours} h\n` : `Arrivée : ${form.dropoff}\n`)
     + `Date : ${form.date}\n`
     + `Heure : ${form.time}\n`
     + `Passagers : ${form.passengers}\n`
     + `Nom : ${form.name}\n`
     + `Téléphone : ${form.phone}\n`
     + `Email : ${form.email}`
-  ), [form]);
+  ), [dispositionHours, form, isDisposition]);
 
   const selectedEstimate = estimates.find((estimate) => estimate.category_id === selectedCategory) || null;
   const displayedEstimates = variant === 'luxe' && selectedEstimate
@@ -368,12 +372,12 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
     if (variant !== 'luxe' || !estimates.length) return;
     const preferredEstimate = estimates.find((estimate) => (
       getVehicleCategoryPresentation(estimate.category_name)?.backendName === preferredLuxeCategory
-      && Number(form.passengers) <= estimateCapacity(estimate, variant)
-      && Number(form.luggageCount) <= estimateLuggageCapacity(estimate, variant)
+      && Number(form.passengers) <= estimateCapacity(estimate)
+      && Number(form.luggageCount) <= estimateLuggageCapacity(estimate)
     ));
     const fallbackEstimate = estimates.find((estimate) => (
-      Number(form.passengers) <= estimateCapacity(estimate, variant)
-      && Number(form.luggageCount) <= estimateLuggageCapacity(estimate, variant)
+      Number(form.passengers) <= estimateCapacity(estimate)
+      && Number(form.luggageCount) <= estimateLuggageCapacity(estimate)
     ));
     setSelectedCategory(
       preferredEstimate?.category_id
@@ -386,12 +390,13 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
     if (!selectedEstimate) return;
     trackPriceShown({
       pickup: form.pickup,
-      dropoff: form.dropoff,
-      transferType: 'simple',
+      dropoff: isDisposition ? form.pickup : form.dropoff,
+      transferType: isDisposition ? 'disposition' : 'simple',
       vehicle: selectedEstimate.category_name,
       price: selectedEstimate.final_price,
+      mode: isParisBooking ? analyticsMode : undefined,
     });
-  }, [form.dropoff, form.pickup, selectedEstimate]);
+  }, [analyticsMode, form.dropoff, form.pickup, isDisposition, isParisBooking, selectedEstimate]);
 
   const quoteError = (err, fallback) => err?.response?.data?.detail
     || err?.message
@@ -401,24 +406,36 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
     event?.preventDefault();
     setError('');
     setConfirmation(null);
-    if (!bookingRoute.geocoded || !routeSummary) {
+    const pickupAddress = bookingRoute.addresses.pickup;
+    const pickupReady = isAddress(pickupAddress) && pickupAddress.label === form.pickup;
+    if (isDisposition && (!pickupReady || !(Number(dispositionHours) > 0))) {
+      trackQuoteError('addresses_required');
+      setError('Choisissez l’adresse de départ et indiquez la durée de mise à disposition.');
+      return;
+    }
+    if (!isDisposition && (!bookingRoute.geocoded || !routeSummary)) {
       trackQuoteError('addresses_required');
       setError('Choisissez les adresses proposées et attendez le calcul du trajet.');
       return;
     }
-    const coordinates = bookingCoordinates(bookingRoute.addresses);
+    const coordinates = bookingCoordinates(
+      isDisposition
+        ? { pickup: pickupAddress, dropoff: pickupAddress }
+        : bookingRoute.addresses
+    );
     const params = new URLSearchParams({
-      transfer_type: 'simple',
-      distance_km: String(routeSummary.distanceKm),
-      duration_minutes: String(routeSummary.durationMinutes),
+      transfer_type: isDisposition ? 'disposition' : 'simple',
+      distance_km: isDisposition ? '0' : String(routeSummary.distanceKm),
+      duration_minutes: isDisposition ? String(Number(dispositionHours) * 60) : String(routeSummary.durationMinutes),
       pickup_address: form.pickup,
-      dropoff_address: form.dropoff,
+      dropoff_address: isDisposition ? form.pickup : form.dropoff,
       pickup_lat: String(coordinates.pickup_lat),
       pickup_lng: String(coordinates.pickup_lng),
       dropoff_lat: String(coordinates.dropoff_lat),
       dropoff_lng: String(coordinates.dropoff_lng),
       landing_page: variant,
     });
+    if (isDisposition) params.set('disposition_hours', String(dispositionHours));
     if (coordinates.pickup_postcode) params.set('pickup_postcode', coordinates.pickup_postcode);
     if (coordinates.dropoff_postcode) params.set('dropoff_postcode', coordinates.dropoff_postcode);
     setQuoteLoading(true);
@@ -426,7 +443,11 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
       const { data } = await axios.post(`${API_URL}/api/estimate-price?${params.toString()}`, {}, {
         withCredentials: true,
       });
-      const allowedCategories = variant === 'luxe' ? LUXE_CATEGORY_NAMES : ['Berline', 'Van'];
+      const allowedCategories = variant === 'luxe'
+        ? LUXE_CATEGORY_NAMES
+        : isDisposition
+          ? ['Berline', 'Green', 'Luxe', 'Van']
+          : ['Berline', 'Van'];
       const available = (Array.isArray(data) ? data : [])
         .filter((estimate) => (
           allowedCategories.includes(
@@ -448,8 +469,8 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
         : Number(form.passengers) > 4 ? 'Van' : 'Berline';
       const passengerCount = Number(form.passengers);
       const eligible = available.filter((estimate) => (
-        passengerCount <= estimateCapacity(estimate, variant)
-        && Number(form.luggageCount) <= estimateLuggageCapacity(estimate, variant)
+        passengerCount <= estimateCapacity(estimate)
+        && Number(form.luggageCount) <= estimateLuggageCapacity(estimate)
       ));
       const preferred = eligible.find((estimate) => (
         getVehicleCategoryPresentation(estimate.category_name)?.backendName === preferredBackendName
@@ -512,6 +533,26 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
     }));
   };
 
+  const updateBookingMode = (mode) => {
+    setBookingMode(mode);
+    if (mode === 'mise_a_disposition') setImmediateTrip(false);
+    setEstimates([]);
+    setSelectedCategory('');
+    setConfirmation(null);
+    setError('');
+  };
+
+  const updateImmediateTrip = (enabled) => {
+    setImmediateTrip(enabled);
+    setEstimates([]);
+    setSelectedCategory('');
+    setConfirmation(null);
+    if (enabled) {
+      const current = nextParisQuarterHour();
+      setForm((value) => ({ ...value, ...current }));
+    }
+  };
+
   const updateLuxeCategory = (category) => {
     setPreferredLuxeCategory(category);
     setSelectedCategory('');
@@ -527,7 +568,7 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
   };
 
   const bookOnline = async () => {
-    trackBookingClick('quote');
+    trackBookingClick('quote', isParisBooking ? analyticsMode : undefined);
     setError('');
     setConfirmation(null);
     const consentError = consent.validate(consent.payload);
@@ -535,35 +576,48 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
       setError(consentError);
       return;
     }
-    if (!selectedEstimate || !routeSummary || !bookingRoute.geocoded) {
+    const pickupAddress = bookingRoute.addresses.pickup;
+    const pickupReady = isAddress(pickupAddress) && pickupAddress.label === form.pickup;
+    if (!selectedEstimate || (!isDisposition && (!routeSummary || !bookingRoute.geocoded)) || (isDisposition && !pickupReady)) {
       setError('Calculez le prix et sélectionnez votre véhicule avant de réserver.');
       return;
     }
-    if (Number(form.passengers) > estimateCapacity(selectedEstimate, variant)) {
+    if (Number(form.passengers) > estimateCapacity(selectedEstimate)) {
       setError('Cette gamme ne peut pas accueillir le nombre de passagers indiqué.');
       return;
     }
-    if (Number(form.luggageCount) > estimateLuggageCapacity(selectedEstimate, variant)) {
+    if (Number(form.luggageCount) > estimateLuggageCapacity(selectedEstimate)) {
       setError('Cette gamme ne peut pas accueillir le nombre de valises indiqué.');
       return;
     }
-    if (!form.name.trim() || !form.phone.trim() || !form.email.trim() || !form.date || !form.time) {
+    const bookingSchedule = immediateTrip ? nextParisQuarterHour() : {
+      date: form.date,
+      time: form.time,
+    };
+    if (!form.name.trim() || !form.phone.trim() || !form.email.trim() || !bookingSchedule.date || !bookingSchedule.time) {
       setError('Renseignez votre nom, téléphone, email, date et heure.');
       return;
     }
 
-    const [year, month, day] = form.date.split('-');
+    if (immediateTrip) {
+      setForm((value) => ({ ...value, ...bookingSchedule }));
+    }
+    const [year, month, day] = bookingSchedule.date.split('-');
     const payload = {
-      ...bookingCoordinates(bookingRoute.addresses),
+      ...bookingCoordinates(
+        isDisposition
+          ? { pickup: pickupAddress, dropoff: pickupAddress }
+          : bookingRoute.addresses
+      ),
       ...consent.payload,
       client_name: form.name.trim(),
       client_email: form.email.trim(),
       client_phone: form.phone.trim(),
       pickup_address: form.pickup,
-      dropoff_address: form.dropoff,
+      dropoff_address: isDisposition ? form.pickup : form.dropoff,
       pickup_date: `${day}/${month}/${year}`,
-      pickup_time: form.time,
-      transfer_type: 'simple',
+      pickup_time: bookingSchedule.time,
+      transfer_type: isDisposition ? 'disposition' : 'simple',
       vehicle_category_id: selectedEstimate.category_id,
       passenger_count: Number(form.passengers),
       adult_count: Number(form.passengers),
@@ -574,8 +628,9 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
       luggage_count: Number(form.luggageCount),
       flight_number: form.flightNumber.trim() || null,
       train_number: form.trainNumber.trim() || null,
-      distance_km: routeSummary.distanceKm,
-      duration_minutes: routeSummary.durationMinutes,
+      distance_km: isDisposition ? null : routeSummary.distanceKm,
+      duration_minutes: isDisposition ? null : routeSummary.durationMinutes,
+      disposition_hours: isDisposition ? Number(dispositionHours) : null,
       estimated_price: selectedEstimate.final_price,
       payment_method: form.paymentMethod,
       success_path: '/fr/booking/confirmation',
@@ -607,7 +662,7 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
   };
 
   const scrollToQuote = () => {
-    trackBookingClick('hero');
+    trackBookingClick('hero', isParisBooking ? analyticsMode : undefined);
     document.getElementById('devis-vtc')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
@@ -684,13 +739,20 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
               <span className="inline-flex items-center gap-2"><Check size={17} weight="bold" className="text-[#D4AF37]" /> Sans frais cachés</span>
               <span className="inline-flex items-center gap-2"><Check size={17} weight="bold" className="text-[#D4AF37]" /> Confirmation rapide</span>
             </div>
+            {isParisBooking && (
+              <div className="mt-8 rounded-2xl border border-white/10 bg-white/[0.04] px-5 py-4 text-sm leading-6 text-[#CFCFCF] backdrop-blur-sm">
+                <p>VTC Paris • Chauffeur privé Paris</p>
+                <p>Réservation VTC • VTC Van</p>
+                <p>Mise à disposition • Trajet immédiat</p>
+              </div>
+            )}
           </div>
 
           <form
             id="devis-vtc"
             onSubmit={submitQuote}
-            onPointerDownCapture={trackFormStart}
-            onFocusCapture={trackFormStart}
+            onPointerDownCapture={() => trackFormStart(isParisBooking ? analyticsMode : undefined)}
+            onFocusCapture={() => trackFormStart(isParisBooking ? analyticsMode : undefined)}
             className="scroll-mt-6 rounded-3xl border border-[#D4AF37]/25 bg-[#111]/95 p-5 shadow-[0_28px_80px_rgba(0,0,0,0.45)] sm:p-7"
           >
             <div className="mb-5">
@@ -698,6 +760,36 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
               <h2 className="mt-2 text-3xl font-semibold">Obtenez votre prix fixe</h2>
               <p className="mt-2 text-sm text-[#AFAFAF]">Calcul immédiat sur cette page, sans engagement.</p>
             </div>
+            {isParisBooking && (
+              <div className="mb-5 grid grid-cols-2 rounded-xl border border-white/10 bg-black/30 p-1" role="tablist" aria-label="Mode de réservation">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={bookingMode === 'trajet'}
+                  onClick={() => updateBookingMode('trajet')}
+                  className={`min-h-11 rounded-lg px-2 text-sm font-semibold transition sm:text-base ${
+                    bookingMode === 'trajet'
+                      ? 'bg-[#D4AF37] text-[#080808] shadow-sm'
+                      : 'text-[#CFCFCF] hover:text-white'
+                  }`}
+                >
+                  Trajet
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={bookingMode === 'mise_a_disposition'}
+                  onClick={() => updateBookingMode('mise_a_disposition')}
+                  className={`min-h-11 rounded-lg px-2 text-sm font-semibold transition sm:text-base ${
+                    bookingMode === 'mise_a_disposition'
+                      ? 'bg-[#D4AF37] text-[#080808] shadow-sm'
+                      : 'text-[#CFCFCF] hover:text-white'
+                  }`}
+                >
+                  Mise à disposition
+                </button>
+              </div>
+            )}
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="sm:col-span-2">
                 <span className="mb-2 flex items-center gap-2 text-sm text-[#CFCFCF]"><MapPin size={16} className="text-[#D4AF37]" /> Départ</span>
@@ -717,24 +809,46 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
                   className="ads-input"
                 />
               </div>
-              <div className="sm:col-span-2">
-                <span className="mb-2 flex items-center gap-2 text-sm text-[#CFCFCF]"><MapPin size={16} className="text-[#D4AF37]" /> Arrivée</span>
-                <AddressAutocomplete
-                  required
-                  id="landing-dropoff"
-                  value={form.dropoff}
-                  onChange={(value) => bookingRoute.changeAddress('dropoff', value)}
-                  onSelect={(address) => {
-                    bookingRoute.selectAddress('dropoff', address);
-                    trackDropoffSelected();
-                  }}
-                  onFocus={() => bookingRoute.setActiveField('dropoff')}
-                  onSearchError={() => trackQuoteError('address_search_unavailable')}
-                  selectedAddress={bookingRoute.addresses.dropoff}
-                  placeholder="Aéroport ou destination"
-                  className="ads-input"
-                />
-              </div>
+              {isDisposition ? (
+                <label className="sm:col-span-2">
+                  <span className="mb-2 flex items-center gap-2 text-sm text-[#CFCFCF]"><Timer size={16} className="text-[#D4AF37]" /> Durée</span>
+                  <input
+                    required
+                    type="number"
+                    min="1"
+                    step="0.5"
+                    inputMode="decimal"
+                    value={dispositionHours}
+                    onChange={(event) => {
+                      setDispositionHours(event.target.value);
+                      setEstimates([]);
+                      setSelectedCategory('');
+                      setConfirmation(null);
+                    }}
+                    placeholder="Nombre d’heures, ex. 4"
+                    className="ads-input"
+                  />
+                </label>
+              ) : (
+                <div className="sm:col-span-2">
+                  <span className="mb-2 flex items-center gap-2 text-sm text-[#CFCFCF]"><MapPin size={16} className="text-[#D4AF37]" /> Arrivée</span>
+                  <AddressAutocomplete
+                    required
+                    id="landing-dropoff"
+                    value={form.dropoff}
+                    onChange={(value) => bookingRoute.changeAddress('dropoff', value)}
+                    onSelect={(address) => {
+                      bookingRoute.selectAddress('dropoff', address);
+                      trackDropoffSelected();
+                    }}
+                    onFocus={() => bookingRoute.setActiveField('dropoff')}
+                    onSearchError={() => trackQuoteError('address_search_unavailable')}
+                    selectedAddress={bookingRoute.addresses.dropoff}
+                    placeholder="Aéroport ou destination"
+                    className="ads-input"
+                  />
+                </div>
+              )}
               <label>
                 <span className="mb-2 flex items-center gap-2 text-sm text-[#CFCFCF]"><CalendarBlank size={16} className="text-[#D4AF37]" /> Date</span>
                 <BookingDatePicker
@@ -746,6 +860,7 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
                     updateField({ target: { name: 'date', value: `${year}-${month}-${day}` } });
                   }}
                   className="ads-picker"
+                  disabled={isParisBooking && immediateTrip}
                 />
               </label>
               <label>
@@ -754,21 +869,41 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
                   value={form.time}
                   onChange={(time) => updateField({ target: { name: 'time', value: time } })}
                   className="ads-time-picker"
+                  disabled={isParisBooking && immediateTrip}
                 />
               </label>
+              {isParisBooking && !isDisposition && (
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={immediateTrip}
+                  onClick={() => updateImmediateTrip(!immediateTrip)}
+                  className="flex min-h-14 items-center justify-between gap-4 rounded-xl border border-white/10 bg-black/20 px-4 text-left sm:col-span-2"
+                >
+                  <span>
+                    <span className="block font-semibold text-white">Trajet immédiat ?</span>
+                    <span className="mt-0.5 block text-xs text-[#AFAFAF]">
+                      {immediateTrip ? 'Départ fixé au prochain quart d’heure' : 'Choisir la date et l’heure'}
+                    </span>
+                  </span>
+                  <span className={`relative h-7 w-12 shrink-0 rounded-full transition ${immediateTrip ? 'bg-[#D4AF37]' : 'bg-white/20'}`}>
+                    <span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition ${immediateTrip ? 'left-6' : 'left-1'}`} />
+                  </span>
+                </button>
+              )}
               <label>
                 <span className="mb-2 flex items-center gap-2 text-sm text-[#CFCFCF]"><Users size={16} className="text-[#D4AF37]" /> Passagers</span>
                 <select name="passengers" value={form.passengers} onChange={updateField} className="ads-input">
                   {[1, 2, 3, 4, 5, 6, 7].map((count) => <option key={count} value={count}>{count}</option>)}
                 </select>
               </label>
-              {(isAirportAddress(bookingRoute.addresses.pickup) || isAirportAddress(bookingRoute.addresses.dropoff)) && (
+              {(isAirportAddress(bookingRoute.addresses.pickup) || (!isDisposition && isAirportAddress(bookingRoute.addresses.dropoff))) && (
                 <label>
                   <span className="mb-2 block text-sm text-[#CFCFCF]">Numéro de vol</span>
                   <input name="flightNumber" value={form.flightNumber} onChange={updateField} placeholder="Ex : AF1234 (optionnel)" className="ads-input" />
                 </label>
               )}
-              {(isStationAddress(bookingRoute.addresses.pickup) || isStationAddress(bookingRoute.addresses.dropoff)) && (
+              {(isStationAddress(bookingRoute.addresses.pickup) || (!isDisposition && isStationAddress(bookingRoute.addresses.dropoff))) && (
                 <label>
                   <span className="mb-2 block text-sm text-[#CFCFCF]">Numéro de train</span>
                   <input name="trainNumber" value={form.trainNumber} onChange={updateField} placeholder="Ex : TGV 6612 (optionnel)" className="ads-input" />
@@ -830,21 +965,23 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
                 </fieldset>
               )}
             </div>
-            {bookingRoute.loading && <p role="status" className="mt-4 text-sm text-[#C7B588]">Calcul du trajet…</p>}
-            {bookingRoute.error && <p role="alert" className="mt-4 text-sm text-red-300">{bookingRoute.error}</p>}
+            {!isDisposition && bookingRoute.loading && <p role="status" className="mt-4 text-sm text-[#C7B588]">Calcul du trajet…</p>}
+            {!isDisposition && bookingRoute.error && <p role="alert" className="mt-4 text-sm text-red-300">{bookingRoute.error}</p>}
             {error && <p role="alert" className="mt-4 rounded-lg border border-red-400/30 bg-red-950/30 p-3 text-sm text-red-200">{error}</p>}
-            <button type="submit" disabled={quoteLoading || bookingRoute.loading} className="mt-5 inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#D4AF37] to-[#F3D67A] px-5 font-bold text-[#080808] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60">
+            <button type="submit" disabled={quoteLoading || (!isDisposition && bookingRoute.loading)} className="mt-5 inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#D4AF37] to-[#F3D67A] px-5 font-bold text-[#080808] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60">
               {quoteLoading ? 'Calcul automatique…' : variant === 'luxe' ? 'Recalculer le prix' : 'Voir mon prix fixe'}
               <ArrowRight size={20} weight="bold" />
             </button>
             <p className="mt-3 text-center text-xs text-[#8F8F8F]">Le prix est calculé ici avant tout contact.</p>
 
-            {estimates.length > 0 && routeSummary && (
+            {estimates.length > 0 && (routeSummary || isDisposition) && (
               <div id="prix-vtc" className="mt-6 border-t border-white/10 pt-6">
                 <p className="text-sm uppercase tracking-[0.2em] text-[#D4AF37]">Votre prix fixe</p>
-                <p className="mt-2 text-sm text-[#AFAFAF]">
-                  {routeSummary.distanceKm.toFixed(1)} km · environ {routeSummary.durationMinutes} min
-                </p>
+                {!isDisposition && (
+                  <p className="mt-2 text-sm text-[#AFAFAF]">
+                    {routeSummary.distanceKm.toFixed(1)} km · environ {routeSummary.durationMinutes} min
+                  </p>
+                )}
                 <div className="mt-4 grid gap-3">
                   {displayedEstimates.map((estimate) => {
                     const selected = estimate.category_id === selectedCategory;
@@ -853,8 +990,8 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
                       ? (LUXE_CATEGORY_LABELS[presentation?.backendName] || presentation?.displayName || estimate.category_name)
                       : (presentation?.displayName || estimate.category_name);
                     const unavailable = (
-                      Number(form.passengers) > estimateCapacity(estimate, variant)
-                      || Number(form.luggageCount) > estimateLuggageCapacity(estimate, variant)
+                      Number(form.passengers) > estimateCapacity(estimate)
+                      || Number(form.luggageCount) > estimateLuggageCapacity(estimate)
                     );
                     return (
                       <button
@@ -933,8 +1070,8 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
                       bookingLoading
                       || !selectedEstimate
                       || !consent.ready
-                      || Number(form.passengers) > estimateCapacity(selectedEstimate, variant)
-                      || Number(form.luggageCount) > estimateLuggageCapacity(selectedEstimate, variant)
+                      || Number(form.passengers) > estimateCapacity(selectedEstimate)
+                      || Number(form.luggageCount) > estimateLuggageCapacity(selectedEstimate)
                     }
                     className="mt-4 inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#B99136] to-[#E5C86A] px-5 font-bold text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
                   >

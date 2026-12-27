@@ -5686,13 +5686,19 @@ async def _prepare_public_booking(
     _validate_public_pickup_schedule(booking.pickup_date, booking.pickup_time)
     if not booking.vehicle_category_id:
         raise HTTPException(status_code=422, detail="Sélectionnez une gamme de véhicule.")
-    route = await calculate_map_route(MapRouteRequest(
-        pickup=MapPosition(lat=booking.pickup_lat, lng=booking.pickup_lng),
-        dropoff=MapPosition(lat=booking.dropoff_lat, lng=booking.dropoff_lng),
-    ))
-    route_result = route["routes"][0]
-    distance_km = round(route_result["distance"] / 1000, 3)
-    duration_minutes = round(route_result["duration"] / 60, 2)
+    if booking.transfer_type == "disposition":
+        if booking.disposition_hours is None or booking.disposition_hours <= 0:
+            raise HTTPException(status_code=422, detail="La durée de mise à disposition est requise.")
+        distance_km = 0.0
+        duration_minutes = round(booking.disposition_hours * 60, 2)
+    else:
+        route = await calculate_map_route(MapRouteRequest(
+            pickup=MapPosition(lat=booking.pickup_lat, lng=booking.pickup_lng),
+            dropoff=MapPosition(lat=booking.dropoff_lat, lng=booking.dropoff_lng),
+        ))
+        route_result = route["routes"][0]
+        distance_km = round(route_result["distance"] / 1000, 3)
+        duration_minutes = round(route_result["duration"] / 60, 2)
     estimates = await calculate_price_estimates(
         distance_km=distance_km,
         duration_minutes=duration_minutes,

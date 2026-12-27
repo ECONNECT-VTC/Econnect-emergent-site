@@ -84,6 +84,45 @@ describe('GA4 booking funnel', () => {
     ]);
   });
 
+  it('distinguishes booking modes for landing form and price events', () => {
+    expect(trackFormStart('trajet')).toBe(true);
+    expect(trackFormStart('immediat')).toBe(true);
+    expect(trackBookingClick('quote', 'mise_a_disposition')).toBe(true);
+    expect(trackPriceShown({
+      pickup: 'Paris',
+      dropoff: 'Paris',
+      transferType: 'disposition',
+      vehicle: 'Van',
+      price: 180,
+      mode: 'mise_a_disposition',
+    })).toBe(true);
+
+    expect(window.gtag).toHaveBeenNthCalledWith(1, 'event', 'form_start', {
+      send_to: 'G-X58BT0BG10',
+      mode: 'trajet',
+    });
+    expect(window.gtag).toHaveBeenNthCalledWith(2, 'event', 'form_start', {
+      send_to: 'G-X58BT0BG10',
+      mode: 'immediat',
+    });
+    expect(window.gtag).toHaveBeenNthCalledWith(3, 'event', 'booking_click', {
+      send_to: 'G-X58BT0BG10',
+      event_category: 'booking',
+      click_source: 'quote',
+      event_label: 'quote',
+      mode: 'mise_a_disposition',
+    });
+    expect(window.gtag).toHaveBeenNthCalledWith(4, 'event', 'price_shown', {
+      send_to: 'G-X58BT0BG10',
+      trip_type: 'other',
+      transfer_type: 'disposition',
+      vehicle_type: 'van',
+      price: 180,
+      currency: 'EUR',
+      mode: 'mise_a_disposition',
+    });
+  });
+
   it('queues events when gtag has not initialized yet and tracks each click source', () => {
     window.gtag = undefined;
     window.dataLayer = [];
