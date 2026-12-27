@@ -651,7 +651,7 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
           style={{ backgroundImage: `url("${getPublicAssetUrl('/photo/transfert_aeroport.png')}")` }}
         />
         <div className="ads-landing-booking-grid app-shell grid gap-10 py-12 md:py-16 lg:grid-cols-[minmax(0,1.05fr)_minmax(22rem,0.78fr)] lg:items-start lg:gap-12 lg:py-20">
-          <div className="ads-landing-hero-copy self-center lg:pb-10">
+          <div className="ads-landing-hero-copy self-start lg:pb-10">
             <p className="mb-5 text-xs font-semibold uppercase tracking-[0.28em] text-[#D4AF37] sm:text-sm">{config.eyebrow}</p>
             <h1 className="max-w-3xl text-4xl font-bold leading-[1.02] tracking-tight sm:text-5xl lg:text-6xl">
               {config.title}
@@ -868,7 +868,11 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
                       >
                         <span>
                           <span className="block font-semibold">{displayName}</span>
-                          <span className="text-xs text-[#AFAFAF]">{unavailable ? 'Passagers ou bagages incompatibles avec cette gamme' : estimate.rate_label}</span>
+                          <span className="text-xs text-[#AFAFAF]">
+                            {unavailable
+                              ? 'Passagers ou bagages incompatibles avec cette gamme'
+                              : 'Prix fixe TTC · calculé pour ce trajet'}
+                          </span>
                         </span>
                         <span className="text-2xl font-bold text-[#F3D67A]">
                           {`${Number(estimate.final_price).toFixed(2).replace('.', ',')} €`}
