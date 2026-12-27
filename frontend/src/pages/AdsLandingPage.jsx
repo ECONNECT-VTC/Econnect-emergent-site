@@ -868,11 +868,11 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
                       >
                         <span>
                           <span className="block font-semibold">{displayName}</span>
-                          <span className="text-xs text-[#AFAFAF]">
-                            {unavailable
-                              ? 'Passagers ou bagages incompatibles avec cette gamme'
-                              : 'Prix fixe TTC · calculé pour ce trajet'}
-                          </span>
+                          {unavailable && (
+                            <span className="text-xs text-[#AFAFAF]">
+                              Passagers ou bagages incompatibles avec cette gamme
+                            </span>
+                          )}
                         </span>
                         <span className="text-2xl font-bold text-[#F3D67A]">
                           {`${Number(estimate.final_price).toFixed(2).replace('.', ',')} €`}
