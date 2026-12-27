@@ -636,6 +636,13 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
       success_path: '/fr/booking/confirmation',
       cancel_path: config.path,
       landing_page: variant,
+      landing_page_path: window.location.pathname,
+      booking_request_type: isDisposition
+        ? 'mise_a_disposition'
+        : immediateTrip ? 'immediat' : 'trajet',
+      utm_source: new URLSearchParams(window.location.search).get('utm_source'),
+      utm_campaign: new URLSearchParams(window.location.search).get('utm_campaign'),
+      gclid: new URLSearchParams(window.location.search).get('gclid'),
     };
 
     setBookingLoading(true);

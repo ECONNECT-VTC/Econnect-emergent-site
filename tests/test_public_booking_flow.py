@@ -111,6 +111,43 @@ def test_guest_booking_accepts_contact_and_transport_details_without_a_landing_k
     assert booking.luggage_count == 2
 
 
+def test_guest_booking_preserves_admin_attribution_fields():
+    booking = server.PublicBookingCreate(
+        client_name="Jean Dupont",
+        client_email="jean@example.com",
+        client_phone="0612345678",
+        pickup_address="Gagny",
+        dropoff_address="Paris",
+        pickup_lat=48.8833,
+        pickup_lng=2.5333,
+        dropoff_lat=48.8566,
+        dropoff_lng=2.3522,
+        pickup_date="20/12/2027",
+        pickup_time="10:30",
+        transfer_type="simple",
+        vehicle_category_id="berline",
+        landing_page="paris",
+        landing_page_path="/vtc-paris",
+        booking_request_type="immediat",
+        utm_source="google",
+        utm_campaign="paris-vtc",
+        gclid="test-gclid",
+    )
+
+    document = server._build_guest_booking_doc(
+        booking,
+        "Berline",
+        40,
+        {"terms_accepted": True},
+    )
+
+    assert document["landing_page_path"] == "/vtc-paris"
+    assert document["booking_request_type"] == "immediat"
+    assert document["utm_source"] == "google"
+    assert document["utm_campaign"] == "paris-vtc"
+    assert document["gclid"] == "test-gclid"
+
+
 def test_category_aliases_normalize_internal_names_and_slugs():
     assert server.normalize_category_name("comfort-classique") == "Berline"
     assert server.normalize_category_name("confort_classique") == "Berline"
