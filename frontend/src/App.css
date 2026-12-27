@@ -46,11 +46,11 @@
 .ads-input {
   color-scheme: dark;
   width: 100%;
-  min-height: 3rem;
+  min-height: 2.75rem;
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 0.75rem;
   background: #1b1b1b;
-  padding: 0.75rem 0.875rem;
+  padding: 0.625rem 0.875rem;
   color: #fafafa;
   outline: none;
   transition: border-color 150ms ease, box-shadow 150ms ease;
@@ -66,7 +66,7 @@
 }
 
 .booking-picker-trigger {
-  min-height: 3.25rem;
+  min-height: 2.75rem;
   border: 1px solid rgba(212, 175, 55, 0.28);
   border-radius: 0.9rem;
   background: #171612;
@@ -75,6 +75,15 @@
   font-size: 0.95rem;
   font-weight: 500;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 10px 26px rgba(0, 0, 0, 0.16);
+}
+
+#devis-vtc .booking-picker-trigger {
+  min-height: 2.75rem;
+  padding-block: 0.5rem;
+}
+
+#devis-vtc .booking-time-picker {
+  min-height: 2.75rem;
 }
 
 .booking-picker-trigger:hover {
