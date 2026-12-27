@@ -740,10 +740,20 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
               <span className="inline-flex items-center gap-2"><Check size={17} weight="bold" className="text-[#D4AF37]" /> Confirmation rapide</span>
             </div>
             {isParisBooking && (
-              <div className="mt-8 rounded-2xl border border-white/10 bg-white/[0.04] px-5 py-4 text-sm leading-6 text-[#CFCFCF] backdrop-blur-sm">
-                <p>VTC Paris • Chauffeur privé Paris</p>
-                <p>Réservation VTC • VTC Van</p>
-                <p>Mise à disposition • Trajet immédiat</p>
+              <div className="mt-8 flex items-center gap-4 sm:gap-6">
+                <div className="min-w-0 rounded-2xl border border-l-[3px] border-white/10 border-l-[#D4AF37] bg-white/[0.04] px-5 py-3 text-sm leading-6 text-[#CFCFCF] backdrop-blur-sm">
+                  <p className="text-[#F5E5A9]">Réservation chauffeur privé VTC Paris et Île-de-France</p>
+                  <p>Votre chauffeur VTC en immédiat · Mise à disposition</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={scrollToQuote}
+                  className="hidden shrink-0 items-center gap-2 rounded-full border border-[#D4AF37]/30 bg-[#D4AF37]/10 px-4 py-3 text-[#F3D67A] transition hover:border-[#D4AF37] hover:bg-[#D4AF37]/20 lg:inline-flex"
+                  aria-label="Aller au formulaire de réservation"
+                >
+                  <span className="text-xs font-semibold uppercase tracking-[0.16em]">Réserver</span>
+                  <ArrowRight size={30} weight="bold" aria-hidden="true" />
+                </button>
               </div>
             )}
           </div>
@@ -753,21 +763,21 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
             onSubmit={submitQuote}
             onPointerDownCapture={() => trackFormStart(isParisBooking ? analyticsMode : undefined)}
             onFocusCapture={() => trackFormStart(isParisBooking ? analyticsMode : undefined)}
-            className="scroll-mt-6 rounded-3xl border border-[#D4AF37]/25 bg-[#111]/95 p-5 shadow-[0_28px_80px_rgba(0,0,0,0.45)] sm:p-7"
+            className="scroll-mt-6 rounded-3xl border border-[#D4AF37]/25 bg-[#111]/95 p-4 shadow-[0_28px_80px_rgba(0,0,0,0.45)] sm:p-5"
           >
-            <div className="mb-5">
+            <div className="mb-3">
               <p className="text-sm font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">Votre trajet</p>
-              <h2 className="mt-2 text-3xl font-semibold">Obtenez votre prix fixe</h2>
-              <p className="mt-2 text-sm text-[#AFAFAF]">Calcul immédiat sur cette page, sans engagement.</p>
+              <h2 className="mt-1 text-2xl font-semibold">Obtenez votre prix fixe</h2>
+              <p className="mt-1 text-sm text-[#AFAFAF]">Calcul immédiat sur cette page, sans engagement.</p>
             </div>
             {isParisBooking && (
-              <div className="mb-5 grid grid-cols-2 rounded-xl border border-white/10 bg-black/30 p-1" role="tablist" aria-label="Mode de réservation">
+              <div className="mb-3 grid grid-cols-2 rounded-xl border border-white/10 bg-black/30 p-1" role="tablist" aria-label="Mode de réservation">
                 <button
                   type="button"
                   role="tab"
                   aria-selected={bookingMode === 'trajet'}
                   onClick={() => updateBookingMode('trajet')}
-                  className={`min-h-11 rounded-lg px-2 text-sm font-semibold transition sm:text-base ${
+                  className={`min-h-10 rounded-lg px-2 text-sm font-semibold transition sm:text-base ${
                     bookingMode === 'trajet'
                       ? 'bg-[#D4AF37] text-[#080808] shadow-sm'
                       : 'text-[#CFCFCF] hover:text-white'
@@ -780,7 +790,7 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
                   role="tab"
                   aria-selected={bookingMode === 'mise_a_disposition'}
                   onClick={() => updateBookingMode('mise_a_disposition')}
-                  className={`min-h-11 rounded-lg px-2 text-sm font-semibold transition sm:text-base ${
+                  className={`min-h-10 rounded-lg px-2 text-sm font-semibold transition sm:text-base ${
                     bookingMode === 'mise_a_disposition'
                       ? 'bg-[#D4AF37] text-[#080808] shadow-sm'
                       : 'text-[#CFCFCF] hover:text-white'
@@ -790,9 +800,9 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
                 </button>
               </div>
             )}
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-3 sm:grid-cols-2">
               <div className="sm:col-span-2">
-                <span className="mb-2 flex items-center gap-2 text-sm text-[#CFCFCF]"><MapPin size={16} className="text-[#D4AF37]" /> Départ</span>
+                <span className="mb-1 flex items-center gap-2 text-sm text-[#CFCFCF]"><MapPin size={16} className="text-[#D4AF37]" /> Départ</span>
                 <AddressAutocomplete
                   required
                   id="landing-pickup"
@@ -811,7 +821,7 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
               </div>
               {isDisposition ? (
                 <label className="sm:col-span-2">
-                  <span className="mb-2 flex items-center gap-2 text-sm text-[#CFCFCF]"><Timer size={16} className="text-[#D4AF37]" /> Durée</span>
+                  <span className="mb-1 flex items-center gap-2 text-sm text-[#CFCFCF]"><Timer size={16} className="text-[#D4AF37]" /> Durée</span>
                   <input
                     required
                     type="number"
@@ -831,7 +841,7 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
                 </label>
               ) : (
                 <div className="sm:col-span-2">
-                  <span className="mb-2 flex items-center gap-2 text-sm text-[#CFCFCF]"><MapPin size={16} className="text-[#D4AF37]" /> Arrivée</span>
+                  <span className="mb-1 flex items-center gap-2 text-sm text-[#CFCFCF]"><MapPin size={16} className="text-[#D4AF37]" /> Arrivée</span>
                   <AddressAutocomplete
                     required
                     id="landing-dropoff"
@@ -850,7 +860,7 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
                 </div>
               )}
               <label>
-                <span className="mb-2 flex items-center gap-2 text-sm text-[#CFCFCF]"><CalendarBlank size={16} className="text-[#D4AF37]" /> Date</span>
+                <span className="mb-1 flex items-center gap-2 text-sm text-[#CFCFCF]"><CalendarBlank size={16} className="text-[#D4AF37]" /> Date</span>
                 <BookingDatePicker
                   value={form.date ? new Date(`${form.date}T12:00:00`) : null}
                   onChange={(date) => {
@@ -864,7 +874,7 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
                 />
               </label>
               <label>
-                <span className="mb-2 flex items-center gap-2 text-sm text-[#CFCFCF]"><Clock size={16} className="text-[#D4AF37]" /> Heure</span>
+                <span className="mb-1 flex items-center gap-2 text-sm text-[#CFCFCF]"><Clock size={16} className="text-[#D4AF37]" /> Heure</span>
                 <BookingTimePicker
                   value={form.time}
                   onChange={(time) => updateField({ target: { name: 'time', value: time } })}
@@ -878,7 +888,7 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
                   role="switch"
                   aria-checked={immediateTrip}
                   onClick={() => updateImmediateTrip(!immediateTrip)}
-                  className="flex min-h-14 items-center justify-between gap-4 rounded-xl border border-white/10 bg-black/20 px-4 text-left sm:col-span-2"
+                  className="flex min-h-12 items-center justify-between gap-4 rounded-xl border border-white/10 bg-black/20 px-3 text-left sm:col-span-2"
                 >
                   <span>
                     <span className="block font-semibold text-white">Trajet immédiat ?</span>
@@ -892,25 +902,25 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
                 </button>
               )}
               <label>
-                <span className="mb-2 flex items-center gap-2 text-sm text-[#CFCFCF]"><Users size={16} className="text-[#D4AF37]" /> Passagers</span>
+                <span className="mb-1 flex items-center gap-2 text-sm text-[#CFCFCF]"><Users size={16} className="text-[#D4AF37]" /> Passagers</span>
                 <select name="passengers" value={form.passengers} onChange={updateField} className="ads-input">
                   {[1, 2, 3, 4, 5, 6, 7].map((count) => <option key={count} value={count}>{count}</option>)}
                 </select>
               </label>
               {(isAirportAddress(bookingRoute.addresses.pickup) || (!isDisposition && isAirportAddress(bookingRoute.addresses.dropoff))) && (
                 <label>
-                  <span className="mb-2 block text-sm text-[#CFCFCF]">Numéro de vol</span>
+                  <span className="mb-1 block text-sm text-[#CFCFCF]">Numéro de vol</span>
                   <input name="flightNumber" value={form.flightNumber} onChange={updateField} placeholder="Ex : AF1234 (optionnel)" className="ads-input" />
                 </label>
               )}
               {(isStationAddress(bookingRoute.addresses.pickup) || (!isDisposition && isStationAddress(bookingRoute.addresses.dropoff))) && (
                 <label>
-                  <span className="mb-2 block text-sm text-[#CFCFCF]">Numéro de train</span>
+                  <span className="mb-1 block text-sm text-[#CFCFCF]">Numéro de train</span>
                   <input name="trainNumber" value={form.trainNumber} onChange={updateField} placeholder="Ex : TGV 6612 (optionnel)" className="ads-input" />
                 </label>
               )}
               <label>
-                <span className="mb-2 block text-sm text-[#CFCFCF]">Nombre de valises</span>
+                <span className="mb-1 block text-sm text-[#CFCFCF]">Nombre de valises</span>
                 <input type="number" min="0" max="20" name="luggageCount" value={form.luggageCount} onChange={updateField} className="ads-input" />
               </label>
               {variant === 'luxe' && (
@@ -968,7 +978,7 @@ const AdsLandingPage = ({ variant = 'paris', embedded = false }) => {
             {!isDisposition && bookingRoute.loading && <p role="status" className="mt-4 text-sm text-[#C7B588]">Calcul du trajet…</p>}
             {!isDisposition && bookingRoute.error && <p role="alert" className="mt-4 text-sm text-red-300">{bookingRoute.error}</p>}
             {error && <p role="alert" className="mt-4 rounded-lg border border-red-400/30 bg-red-950/30 p-3 text-sm text-red-200">{error}</p>}
-            <button type="submit" disabled={quoteLoading || (!isDisposition && bookingRoute.loading)} className="mt-5 inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#D4AF37] to-[#F3D67A] px-5 font-bold text-[#080808] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60">
+            <button type="submit" disabled={quoteLoading || (!isDisposition && bookingRoute.loading)} className="mt-4 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#D4AF37] to-[#F3D67A] px-5 font-bold text-[#080808] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60">
               {quoteLoading ? 'Calcul automatique…' : variant === 'luxe' ? 'Recalculer le prix' : 'Voir mon prix fixe'}
               <ArrowRight size={20} weight="bold" />
             </button>
