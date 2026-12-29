@@ -6,7 +6,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { CalendarCheck, CarSimple, CheckCircle, MapPin, User, DownloadSimple } from '@phosphor-icons/react';
+import { CalendarCheck, CarSimple, CheckCircle, MapPin, User, DownloadSimple, Trash } from '@phosphor-icons/react';
 import API_URL from '@/config';
 import BookingComments from '@/components/BookingComments';
 import { COURSE_STATUS_LABELS, COURSE_STATUS_STYLES, isStatusAtOrAfter, normalizeCourseStatus, statusEquals } from '../../utils/courseWorkflow';
@@ -131,6 +131,7 @@ const AdminBookings = () => {
   const [paymentSubmitting, setPaymentSubmitting] = useState(false);
   const [statusUpdatingId, setStatusUpdatingId] = useState('');
   const [documentActionId, setDocumentActionId] = useState('');
+  const [deletingBookingId, setDeletingBookingId] = useState('');
 
   const fetchData = useCallback(async (includeUnpaidPending = false) => {
     setLoading(true);
@@ -635,6 +636,29 @@ const AdminBookings = () => {
       : filter === 'PAID'
         ? bookings.filter((b) => statusEquals(b.status, 'PAID') || b.payment_status === 'paid')
       : bookings.filter((b) => normalizeCourseStatus(b.status) === filter);
+
+  const deleteBooking = async (booking) => {
+    const confirmed = window.confirm(
+      `Supprimer la course de ${booking.client_name || 'ce client'} de la liste ? La session Stripe ouverte sera fermée et l’historique conservé.`,
+    );
+    if (!confirmed) return;
+    setDeletingBookingId(booking.id);
+    setError('');
+    setSuccessMessage('');
+    try {
+      const { data } = await axios.delete(
+        `${API_URL}/api/admin/bookings/${booking.id}`,
+        { withCredentials: true },
+      );
+      setSuccessMessage(data?.message || 'Course retirée de la liste.');
+      setBookings((current) => current.filter((item) => item.id !== booking.id));
+    } catch (err) {
+      setError(parseApiError(err, 'Impossible de supprimer cette course'));
+      logApiError('AdminBookings.deleteBooking', err);
+    } finally {
+      setDeletingBookingId('');
+    }
+  };
   const editPaymentStatusOptions = editForm.payment_status === 'partially_paid' && !PAYMENT_STATUS_OPTIONS.some((option) => option.value === 'partially_paid')
     ? [...PAYMENT_STATUS_OPTIONS, { value: 'partially_paid', label: 'Paiement partiel' }]
     : PAYMENT_STATUS_OPTIONS;
@@ -946,6 +970,16 @@ const AdminBookings = () => {
                   onClick={() => openEditDialog(booking)}
                 >
                   ✏️ Modifier
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="border-red-500/50 text-red-400 hover:bg-red-500/10"
+                  onClick={() => deleteBooking(booking)}
+                  disabled={deletingBookingId === booking.id}
+                >
+                  <Trash size={14} className="mr-1" />
+                  {deletingBookingId === booking.id ? 'Suppression…' : 'Supprimer la course'}
                 </Button>
                 {canDownloadQuote && (
                   <Button

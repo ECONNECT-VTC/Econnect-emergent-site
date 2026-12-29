@@ -3,7 +3,7 @@
 from supplementary_ledger import remaining_cents
 
 
-async def supplementary_report(database, *, driver_id=None):
+async def supplementary_report(database, *, driver_id=None, booking_ids=None):
     totals = {key: 0 for key in (
         "amount_ttc_cents", "amount_ht_cents", "vat_cents", "commission_cents",
         "commission_ht_cents", "commission_vat_cents", "driver_cents", "admin_retained_cents",
@@ -11,6 +11,8 @@ async def supplementary_report(database, *, driver_id=None):
     )}
     entries = []
     query = {"issued.driver_id": driver_id} if driver_id else {"issued.0": {"$exists": True}}
+    if booking_ids is not None:
+        query["_id"] = {"$in": list(booking_ids)}
     async for document in database.charge_drafts.find(query, {"issued.pdf_snapshot": 0}):
         for invoice in document.get("issued", []):
             if driver_id and invoice.get("driver_id") != driver_id:

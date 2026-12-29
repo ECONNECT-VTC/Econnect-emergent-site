@@ -1361,7 +1361,7 @@ def normalize_manual_payments(value: Any) -> List[dict]:
     return normalized_payments
 
 def resolve_client_paid_amount(booking: Optional[dict]) -> Optional[float]:
-    if not booking:
+    if not booking or booking.get("admin_deleted_at"):
         return None
     paid_amount = booking.get("paid_amount")
     if paid_amount is None:
@@ -1388,7 +1388,7 @@ def compute_client_remaining_amount(booking: Optional[dict]) -> Optional[float]:
     return round_amount(max(estimated_price - paid_amount, 0.0))
 
 def enrich_booking_payment_tracking(booking: Optional[dict]) -> Optional[dict]:
-    if not booking:
+    if not booking or booking.get("admin_deleted_at"):
         return booking
     booking["payment_status"] = normalize_payment_status_code(booking.get("payment_status")) or "pending"
     booking["payment_method"] = normalize_payment_method_code(booking.get("payment_method"), fallback=booking.get("notes"))
@@ -1663,6 +1663,10 @@ def generate_financial_pdf(booking: dict, settings: dict, document_type: str, do
             return "N/A"
         return text
 
+    def wrap_pdf_text(value: Any, max_width: float, font_name: str = "Helvetica", font_size: float = 8.7) -> list[str]:
+        text = " ".join(clean_pdf_value(value).splitlines()).strip() or "N/A"
+        return simpleSplit(text, font_name, font_size, max_width) or [text]
+
     def format_schedule(date_value: Any, time_value: Any) -> str:
         """Combine separate date/time inputs into a single printable reservation slot.
 
@@ -1885,7 +1889,31 @@ def generate_financial_pdf(booking: dict, settings: dict, document_type: str, do
         price_ht_w = 84
         tva_w = 64
         total_ttc_w = table_w - description_w - qty_w - price_ht_w - tva_w
-        row_h = 72
+        provisional_description_lines = [
+            service_description,
+            f"Départ : {clean_pdf_value(booking.get('pickup_address'))}",
+            f"Arrivée : {clean_pdf_value(booking.get('dropoff_address'))}",
+            f"Date : {clean_pdf_value(booking.get('pickup_date'))} à {clean_pdf_value(booking.get('pickup_time'))}",
+        ]
+        _disposition_hours = booking.get('disposition_hours')
+        if is_disposition_transfer(booking.get('transfer_type')) and _disposition_hours:
+            try:
+                _hours_val = float(_disposition_hours)
+                if _hours_val > 0:
+                    provisional_description_lines.append(f"Durée : {_hours_val:g}h")
+            except (TypeError, ValueError):
+                pass
+        wrapped_description_lines = [
+            line
+            for index, detail_line in enumerate(provisional_description_lines)
+            for line in wrap_pdf_text(
+                detail_line,
+                description_w - 20,
+                "Helvetica-Bold" if index == 0 else "Helvetica",
+                9.2 if index == 0 else 8.7,
+            )
+        ]
+        row_h = max(72, 28 + (len(wrapped_description_lines) * 11))
 
         set_fill(INVOICE_HEADER_BG)
         c.rect(table_x, table_top - 24, table_w, 24, fill=1, stroke=0)
@@ -1913,30 +1941,17 @@ def generate_financial_pdf(booking: dict, settings: dict, document_type: str, do
         for x_pos in column_xs:
             c.line(x_pos, table_top - 24, x_pos, table_top - 24 - row_h)
 
-        description_lines = [
-            service_description,
-            f"Départ : {clean_pdf_value(booking.get('pickup_address'))}",
-            f"Arrivée : {clean_pdf_value(booking.get('dropoff_address'))}",
-            f"Date : {clean_pdf_value(booking.get('pickup_date'))} à {clean_pdf_value(booking.get('pickup_time'))}",
-        ]
-        # For mise à disposition, append the number of hours
-        _disposition_hours = booking.get('disposition_hours')
-        if is_disposition_transfer(booking.get('transfer_type')) and _disposition_hours:
-            try:
-                _hours_val = float(_disposition_hours)
-                if _hours_val > 0:
-                    description_lines.append(f"Durée : {_hours_val:g}h")
-            except (TypeError, ValueError):
-                pass
         text_y = table_top - 38
         set_fill(DARK)
-        c.setFont("Helvetica-Bold", 9.2)
-        c.drawString(table_x + 10, text_y, description_lines[0])
-        set_fill(INVOICE_MUTED)
-        c.setFont("Helvetica", 8.7)
-        for detail_line in description_lines[1:]:
-            text_y -= 11
+        for index, detail_line in enumerate(wrapped_description_lines):
+            if index == 0:
+                c.setFont("Helvetica-Bold", 9.2)
+                set_fill(DARK)
+            else:
+                c.setFont("Helvetica", 8.7)
+                set_fill(INVOICE_MUTED)
             c.drawString(table_x + 10, text_y, detail_line)
+            text_y -= 11
 
         set_fill(DARK)
         c.setFont("Helvetica", 9.2)
@@ -2185,7 +2200,24 @@ def generate_financial_pdf(booking: dict, settings: dict, document_type: str, do
         price_ht_w = 88
         tva_w = 60
         total_ttc_w = table_w - description_w - qty_w - price_ht_w - tva_w
-        row_h = 82
+        provisional_description_lines = [
+            commission_description,
+            f"Client : {clean_pdf_value(booking.get('client_name'))}",
+            f"Départ : {clean_pdf_value(booking.get('pickup_address'))}",
+            f"Arrivée : {clean_pdf_value(booking.get('dropoff_address'))}",
+            f"Date : {clean_pdf_value(booking.get('pickup_date'))} à {clean_pdf_value(booking.get('pickup_time'))}",
+        ]
+        wrapped_description_lines = [
+            line
+            for index, detail_line in enumerate(provisional_description_lines)
+            for line in wrap_pdf_text(
+                detail_line,
+                description_w - 20,
+                "Helvetica-Bold" if index == 0 else "Helvetica",
+                9.2 if index == 0 else 8.7,
+            )
+        ]
+        row_h = max(82, 30 + (len(wrapped_description_lines) * 11))
 
         set_fill(INVOICE_HEADER_BG)
         c.rect(table_x, table_top - 24, table_w, 24, fill=1, stroke=0)
@@ -2209,22 +2241,12 @@ def generate_financial_pdf(booking: dict, settings: dict, document_type: str, do
         for x_pos in column_xs:
             c.line(x_pos, table_top - 24, x_pos, table_top - 24 - row_h)
 
-        description_lines = [
-            commission_description,
-            f"Client : {clean_pdf_value(booking.get('client_name'))}",
-            f"Départ : {clean_pdf_value(booking.get('pickup_address'))}",
-            f"Arrivée : {clean_pdf_value(booking.get('dropoff_address'))}",
-            f"Date : {clean_pdf_value(booking.get('pickup_date'))} à {clean_pdf_value(booking.get('pickup_time'))}",
-        ]
         text_y = table_top - 38
-        set_fill(INVOICE_DARK)
-        c.setFont("Helvetica-Bold", 9.2)
-        c.drawString(table_x + 10, text_y, description_lines[0])
-        set_fill(INVOICE_MUTED)
-        c.setFont("Helvetica", 8.7)
-        for detail_line in description_lines[1:]:
-            text_y -= 11
+        for index, detail_line in enumerate(wrapped_description_lines):
+            c.setFont("Helvetica-Bold" if index == 0 else "Helvetica", 9.2 if index == 0 else 8.7)
+            set_fill(INVOICE_DARK if index == 0 else INVOICE_MUTED)
             c.drawString(table_x + 10, text_y, detail_line)
+            text_y -= 11
 
         set_fill(INVOICE_DARK)
         c.setFont("Helvetica", 9.2)
@@ -2443,7 +2465,24 @@ def generate_financial_pdf(booking: dict, settings: dict, document_type: str, do
         act_course_w = 95
         act_comm_w = 105
         act_verse_w = act_table_w - act_desc_w - act_course_w - act_comm_w
-        act_row_h = 82
+        act_desc_lines = [
+            act_service_label,
+            f"Client : {clean_pdf_value(booking.get('client_name'))}",
+            f"Départ : {clean_pdf_value(booking.get('pickup_address'))}",
+            f"Arrivée : {clean_pdf_value(booking.get('dropoff_address'))}",
+            f"Date : {clean_pdf_value(booking.get('pickup_date'))} à {clean_pdf_value(booking.get('pickup_time'))}",
+        ]
+        wrapped_act_desc_lines = [
+            line
+            for index, detail_line in enumerate(act_desc_lines)
+            for line in wrap_pdf_text(
+                detail_line,
+                act_desc_w - 20,
+                "Helvetica-Bold" if index == 0 else "Helvetica",
+                9.2 if index == 0 else 8.7,
+            )
+        ]
+        act_row_h = max(82, 30 + (len(wrapped_act_desc_lines) * 11))
 
         # Table header (dark bg, white text)
         c.setFillColorRGB(*ACT_HEADER_BG)
@@ -2467,22 +2506,12 @@ def generate_financial_pdf(booking: dict, settings: dict, document_type: str, do
             c.line(act_col_x, act_table_top - 24, act_col_x, act_table_top - 24 - act_row_h)
 
         # Table row: description + amounts
-        act_desc_lines = [
-            act_service_label,
-            f"Client : {clean_pdf_value(booking.get('client_name'))}",
-            f"Départ : {clean_pdf_value(booking.get('pickup_address'))}",
-            f"Arrivée : {clean_pdf_value(booking.get('dropoff_address'))}",
-            f"Date : {clean_pdf_value(booking.get('pickup_date'))} à {clean_pdf_value(booking.get('pickup_time'))}",
-        ]
         act_text_y = act_table_top - 38
-        c.setFillColorRGB(*ACT_DARK)
-        c.setFont("Helvetica-Bold", 9.2)
-        c.drawString(act_table_x + 10, act_text_y, act_desc_lines[0])
-        c.setFillColorRGB(*ACT_MUTED)
-        c.setFont("Helvetica", 8.7)
-        for act_dline in act_desc_lines[1:]:
-            act_text_y -= 11
+        for index, act_dline in enumerate(wrapped_act_desc_lines):
+            c.setFillColorRGB(*(ACT_DARK if index == 0 else ACT_MUTED))
+            c.setFont("Helvetica-Bold" if index == 0 else "Helvetica", 9.2 if index == 0 else 8.7)
             c.drawString(act_table_x + 10, act_text_y, act_dline)
+            act_text_y -= 11
 
         act_amt_y = act_table_top - 58
         c.setFillColorRGB(*ACT_DARK)
@@ -2926,10 +2955,14 @@ def generate_financial_pdf(booking: dict, settings: dict, document_type: str, do
     c.setFont("Helvetica", 9)
     pickup_label = "Prise en charge" if is_order_document else "Départ"
     dropoff_label = "Adresse de destination" if is_order_document else "Arrivée"
-    c.drawString(36, y, f"{pickup_label} : {booking.get('pickup_address', 'N/A')}")
-    y -= 12
-    c.drawString(36, y, f"{dropoff_label} : {booking.get('dropoff_address', 'N/A')}")
-    y -= 12
+    pickup_lines = wrap_pdf_text(f"{pickup_label} : {booking.get('pickup_address', 'N/A')}", width - 72)
+    dropoff_lines = wrap_pdf_text(f"{dropoff_label} : {booking.get('dropoff_address', 'N/A')}", width - 72)
+    for line in pickup_lines:
+        c.drawString(36, y, line)
+        y -= 12
+    for line in dropoff_lines:
+        c.drawString(36, y, line)
+        y -= 12
     c.drawString(36, y, f"Date : {booking.get('pickup_date', 'N/A')} à {booking.get('pickup_time', 'N/A')}")
     if is_order_document:
         y -= 12
@@ -2974,17 +3007,23 @@ def generate_financial_pdf(booking: dict, settings: dict, document_type: str, do
 
         set_fill(MID_GREY)
         c.setFont("Helvetica", 9)
-        c.drawString(x_desc, y, f"Départ : {booking.get('pickup_address', 'N/A')}")
+        pickup_lines = wrap_pdf_text(f"Départ : {booking.get('pickup_address', 'N/A')}", x_km - x_desc - 18)
+        for line_index, line in enumerate(pickup_lines):
+            c.drawString(x_desc, y - (line_index * table_row_h), line)
+        pickup_height = max(1, len(pickup_lines)) * table_row_h
         c.drawRightString(x_km, y, "-")
         c.drawRightString(x_rate, y, "-")
         c.drawRightString(x_ht, y, "-")
-        y -= table_row_h
+        y -= pickup_height
 
-        c.drawString(x_desc, y, f"Arrivée : {booking.get('dropoff_address', 'N/A')}")
+        dropoff_lines = wrap_pdf_text(f"Arrivée : {booking.get('dropoff_address', 'N/A')}", x_km - x_desc - 18)
+        for line_index, line in enumerate(dropoff_lines):
+            c.drawString(x_desc, y - (line_index * table_row_h), line)
+        dropoff_height = max(1, len(dropoff_lines)) * table_row_h
         c.drawRightString(x_km, y, f"{distance_km:.2f}" if distance_km else "-")
         c.drawRightString(x_rate, y, f"{unit_price_ht:.2f} EUR" if unit_price_ht else "-")
         c.drawRightString(x_ht, y, f"{line_price_ht:.2f} EUR")
-        y -= table_row_h
+        y -= dropoff_height
 
         set_stroke(GOLD)
         c.setLineWidth(0.5)
@@ -6054,7 +6093,7 @@ async def create_public_booking(booking: PublicBookingCreate, request: Request):
 @api_router.get("/public/bookings/{booking_id}", response_model=BookingResponse)
 async def get_public_booking(booking_id: str):
     booking = await db.bookings.find_one({"id": booking_id}, {"_id": 0})
-    if not booking:
+    if not booking or booking.get("admin_deleted_at"):
         raise HTTPException(status_code=404, detail="Réservation publique introuvable")
     enrich_booking_payment_tracking(booking)
     return BookingResponse(**booking)
@@ -6066,7 +6105,7 @@ async def choose_public_payment_method(booking_id: str, payload: PublicPaymentMe
     if payment_method not in {"cash", "tpe", "invoice"}:
         raise HTTPException(status_code=422, detail="Choisissez espèces, TPE ou paiement sur facture.")
     booking = await db.bookings.find_one({"id": booking_id}, {"_id": 0})
-    if not booking:
+    if not booking or booking.get("admin_deleted_at"):
         raise HTTPException(status_code=404, detail="Réservation publique introuvable")
     if booking.get("payment_status") in {"paid", "partially_paid"}:
         raise HTTPException(status_code=409, detail="Cette réservation a déjà un paiement en cours ou terminé.")
@@ -6094,7 +6133,7 @@ async def choose_public_payment_method(booking_id: str, payload: PublicPaymentMe
 async def create_public_booking_checkout(booking_id: str, payload: PublicBookingCheckoutRequest):
     _ensure_stripe_configured()
     booking = await db.bookings.find_one({"id": booking_id}, {"_id": 0})
-    if not booking:
+    if not booking or booking.get("admin_deleted_at"):
         raise HTTPException(status_code=404, detail="Réservation publique introuvable")
     if booking.get("payment_status") in {"paid", "partially_paid"}:
         raise HTTPException(status_code=409, detail="Le paiement initial est déjà finalisé.")
@@ -6153,7 +6192,11 @@ async def create_public_booking_checkout(booking_id: str, payload: PublicBooking
         )
 
     try:
-        idempotency_suffix = f"attempt-{booking.get('stripe_checkout_attempt', 1)}"
+        idempotency_suffix = (
+            f"expired-{existing_session_id}"
+            if existing_session_id
+            else f"attempt-{booking.get('stripe_checkout_attempt', 1)}"
+        )
         session = stripe.checkout.Session.create(
             mode="payment",
             payment_method_types=["card"],
@@ -6211,14 +6254,20 @@ async def create_public_booking_checkout(booking_id: str, payload: PublicBooking
     checkout_url = _stripe_value(session, "url")
     if not session_id or not checkout_url:
         raise HTTPException(status_code=502, detail="Stripe n’a pas retourné de session valide.")
-    await db.bookings.update_one(
-        {"id": booking_id},
+    session_store_result = await db.bookings.update_one(
+        {"id": booking_id, "admin_deleted_at": {"$exists": False}},
         {"$set": {
             "payment_method": payment_method,
             "payment_mode": "deposit" if payment_scope == "deposit" else "immediate",
             "stripe_checkout_session_id": session_id,
         }},
     )
+    if session_store_result.modified_count != 1:
+        try:
+            stripe.checkout.Session.expire(session_id)
+        except Exception as exc:
+            logger.error("Failed to expire checkout for deleted booking %s: %s", booking_id, exc)
+        raise HTTPException(status_code=409, detail="Cette réservation a été supprimée pendant la création du paiement.")
     return BookingCheckoutResponse(
         booking_id=booking_id,
         checkout_url=checkout_url,
@@ -6235,7 +6284,7 @@ async def resume_booking_checkout(
     _ensure_stripe_configured()
     user = await get_current_user(request)
     booking = await db.bookings.find_one({"id": booking_id}, {"_id": 0})
-    if not booking:
+    if not booking or booking.get("admin_deleted_at"):
         raise HTTPException(status_code=404, detail="Réservation non trouvée")
     if booking.get("client_id") != user["id"]:
         raise HTTPException(status_code=403, detail="Accès refusé à cette réservation")
@@ -6335,10 +6384,16 @@ async def resume_booking_checkout(
     if not session_id or not checkout_url:
         raise HTTPException(status_code=502, detail="Stripe n'a pas retourné une session de paiement valide")
 
-    await db.bookings.update_one(
-        {"id": booking_id},
+    session_store_result = await db.bookings.update_one(
+        {"id": booking_id, "admin_deleted_at": {"$exists": False}},
         {"$set": {"stripe_checkout_session_id": session_id}},
     )
+    if session_store_result.modified_count != 1:
+        try:
+            stripe.checkout.Session.expire(session_id)
+        except Exception as exc:
+            logger.error("Failed to expire resumed checkout for deleted booking %s: %s", booking_id, exc)
+        raise HTTPException(status_code=409, detail="Cette réservation a été supprimée pendant la création du paiement.")
     return BookingCheckoutResponse(
         booking_id=booking_id,
         checkout_url=checkout_url,
@@ -6349,7 +6404,10 @@ async def resume_booking_checkout(
 @api_router.get("/bookings/my", response_model=List[BookingResponse])
 async def get_my_bookings(request: Request):
     user = await get_current_user(request)
-    bookings = await db.bookings.find({"client_id": user["id"]}, {"_id": 0}).sort("created_at", -1).to_list(100)
+    bookings = await db.bookings.find(
+        {"client_id": user["id"], "admin_deleted_at": {"$exists": False}},
+        {"_id": 0},
+    ).sort("created_at", -1).to_list(100)
     for booking in bookings:
         enrich_booking_payment_tracking(booking)
     return [BookingResponse(**b) for b in bookings]
@@ -6358,7 +6416,7 @@ async def get_my_bookings(request: Request):
 async def get_booking_detail_client(booking_id: str, request: Request):
     user = await get_current_user(request)
     booking = await db.bookings.find_one({"id": booking_id}, {"_id": 0})
-    if not booking:
+    if not booking or booking.get("admin_deleted_at"):
         raise HTTPException(status_code=404, detail="Réservation non trouvée")
     if booking.get("client_id") != user["id"]:
         raise HTTPException(status_code=403, detail="Accès refusé à cette réservation")
@@ -6400,7 +6458,7 @@ async def _mark_booking_paid(session: dict) -> Tuple[Optional[dict], bool]:
     paid_amount = _stripe_amount_to_float(_stripe_value(session, "amount_total"))
     for _ in range(3):
         booking = await db.bookings.find_one({"id": booking_id}, {"_id": 0})
-        if not booking:
+        if not booking or booking.get("admin_deleted_at"):
             return None, False
 
         if booking.get("payment_status") == "paid":
@@ -6492,7 +6550,7 @@ async def confirm_booking_payment(
 ):
     _ensure_stripe_configured()
     booking = await db.bookings.find_one({"id": booking_id}, {"_id": 0})
-    if not booking:
+    if not booking or booking.get("admin_deleted_at"):
         raise HTTPException(status_code=404, detail="Réservation non trouvée")
     if booking.get("client_id"):
         user = await get_current_user(request)
@@ -6589,7 +6647,7 @@ async def stripe_webhook(request: Request):
 async def request_booking_cancellation(booking_id: str, payload: BookingCancelRequest, request: Request):
     user = await get_current_user(request)
     booking = await db.bookings.find_one({"id": booking_id})
-    if not booking:
+    if not booking or booking.get("admin_deleted_at"):
         raise HTTPException(status_code=404, detail="Réservation non trouvée")
     if booking.get("client_id") != user["id"]:
         raise HTTPException(status_code=403, detail="Accès refusé à cette réservation")
@@ -6598,7 +6656,13 @@ async def request_booking_cancellation(booking_id: str, payload: BookingCancelRe
         raise HTTPException(status_code=400, detail="Cette réservation ne peut pas être annulée")
 
     result = await db.bookings.update_one(
-        {"id": booking_id, "status": booking["status"], "driver_id": booking.get("driver_id"), "waiting": booking.get("waiting")},
+        {
+            "id": booking_id,
+            "status": booking["status"],
+            "driver_id": booking.get("driver_id"),
+            "waiting": booking.get("waiting"),
+            "admin_deleted_at": {"$exists": False},
+        },
         {"$set": {
             "status": "cancellation_requested",
             "cancellation_reason": payload.cancellation_reason,
@@ -6619,7 +6683,7 @@ async def request_booking_cancellation(booking_id: str, payload: BookingCancelRe
 async def update_booking(booking_id: str, payload: dict, request: Request):
     user = await get_current_user(request)
     booking = await db.bookings.find_one({"id": booking_id}, {"_id": 0})
-    if not booking:
+    if not booking or booking.get("admin_deleted_at"):
         raise HTTPException(status_code=404, detail="Réservation non trouvée")
     if booking.get("client_id") != user["id"]:
         raise HTTPException(status_code=403, detail="Accès refusé")
@@ -6671,6 +6735,7 @@ async def update_booking(booking_id: str, payload: dict, request: Request):
     query = {"id": booking_id, "client_id": user["id"], "status": booking["status"],
              "driver_id": booking.get("driver_id"), "waiting": booking.get("waiting"),
              "route_change": booking.get("route_change"),
+             "admin_deleted_at": {"$exists": False},
              "$or": [{"route_revision": revision}, {"route_revision": {"$exists": False}}] if revision == 0 else [{"route_revision": revision}]}
     update = {"$set": update_data, "$inc": {"route_revision": 1}}
     if changed and booking.get("route_change"):
@@ -6726,7 +6791,7 @@ async def review_booking_operation(booking_id: str, operation_id: str, body: Ope
 async def _get_course_for_user(course_id: str, request: Request) -> Tuple[dict, dict]:
     user = await get_current_user(request)
     booking = await db.bookings.find_one({"id": course_id}, {"_id": 0})
-    if not booking:
+    if not booking or booking.get("admin_deleted_at"):
         raise HTTPException(status_code=404, detail="Course non trouvée")
 
     role = user.get("role")
@@ -6787,7 +6852,7 @@ async def update_course_status(course_id: str, payload: BookingStatusUpdate, req
 async def create_course_quote(course_id: str, request: Request):
     admin = await require_admin(request)
     booking = await db.bookings.find_one({"id": course_id}, {"_id": 0})
-    if not booking:
+    if not booking or booking.get("admin_deleted_at"):
         raise HTTPException(status_code=404, detail="Course non trouvée")
 
     current_status = normalize_booking_status(booking.get("status"))
@@ -6879,7 +6944,7 @@ async def get_course_documents(course_id: str, request: Request):
 async def get_booking_comments(booking_id: str, request: Request):
     user = await get_current_user(request)
     booking = await db.bookings.find_one({"id": booking_id}, {"_id": 0})
-    if not booking:
+    if not booking or booking.get("admin_deleted_at"):
         raise HTTPException(status_code=404, detail="Not found")
     role = user.get("role")
     if role == "client" and booking.get("client_id") != user["id"]:
@@ -6893,7 +6958,7 @@ async def get_booking_comments(booking_id: str, request: Request):
 async def add_booking_comment(booking_id: str, payload: dict, request: Request):
     user = await get_current_user(request)
     booking = await db.bookings.find_one({"id": booking_id}, {"_id": 0})
-    if not booking:
+    if not booking or booking.get("admin_deleted_at"):
         raise HTTPException(status_code=404, detail="Not found")
     role = user.get("role")
     if role == "client" and booking.get("client_id") != user["id"]:
@@ -6922,7 +6987,11 @@ async def add_booking_comment(booking_id: str, payload: dict, request: Request):
 async def get_driver_bookings(request: Request):
     user = await require_driver(request)
     bookings = await db.bookings.find(
-        {"driver_id": user["id"], "status": {"$in": ["ASSIGNED", "IN_PROGRESS", "COMPLETED", "INVOICED", "PAID"]}},
+        {
+            "driver_id": user["id"],
+            "status": {"$in": ["ASSIGNED", "IN_PROGRESS", "COMPLETED", "INVOICED", "PAID"]},
+            "admin_deleted_at": {"$exists": False},
+        },
         {"_id": 0}
     ).sort("created_at", -1).to_list(100)
     return [BookingResponse(**b) for b in bookings]
@@ -6969,7 +7038,11 @@ async def download_driver_booking_order_pdf(booking_id: str, request: Request, t
 async def update_booking_status_driver(booking_id: str, status_update: BookingStatusUpdate, request: Request):
     user = await require_driver(request)
 
-    booking = await db.bookings.find_one({"id": booking_id, "driver_id": user["id"]})
+    booking = await db.bookings.find_one({
+        "id": booking_id,
+        "driver_id": user["id"],
+        "admin_deleted_at": {"$exists": False},
+    })
     if not booking:
         raise HTTPException(status_code=404, detail="Réservation non trouvée")
 
@@ -6978,7 +7051,13 @@ async def update_booking_status_driver(booking_id: str, status_update: BookingSt
     validate_booking_status_transition(previous_status, next_status)
 
     result = await db.bookings.update_one(
-        {"id": booking_id, "driver_id": user["id"], "status": previous_status, "waiting": booking.get("waiting")},
+        {
+            "id": booking_id,
+            "driver_id": user["id"],
+            "status": previous_status,
+            "waiting": booking.get("waiting"),
+            "admin_deleted_at": {"$exists": False},
+        },
         {"$set": {"status": next_status, **(stop_waiting_fields(booking) if next_status != "ASSIGNED" else {})}}
     )
     if result.matched_count != 1:
@@ -7033,7 +7112,13 @@ async def cancel_booking_driver(booking_id: str, payload: DriverCancellationRequ
         raise HTTPException(409, "L’attente a commencé. Contactez l’administrateur pour un remplacement.")
 
     result = await db.bookings.update_one(
-        {"id": booking_id, "driver_id": driver["id"], "status": booking["status"], "waiting": booking.get("waiting")},
+        {
+            "id": booking_id,
+            "driver_id": driver["id"],
+            "status": booking["status"],
+            "waiting": booking.get("waiting"),
+            "admin_deleted_at": {"$exists": False},
+        },
         {"$set": update_data},
     )
     if result.matched_count != 1:
@@ -7063,16 +7148,24 @@ async def cancel_booking_driver(booking_id: str, payload: DriverCancellationRequ
 async def get_admin_stats(request: Request):
     await require_admin(request)
 
-    total_bookings = await db.bookings.count_documents({})
+    active_booking = {"admin_deleted_at": {"$exists": False}}
+    total_bookings = await db.bookings.count_documents(active_booking)
     pending_bookings = await db.bookings.count_documents({
+        **active_booking,
         "status": "DRAFT",
         "$or": [
             {"payment_status": {"$exists": False}},
             {"payment_status": {"$ne": "pending"}},
         ]
     })
-    assigned_bookings = await db.bookings.count_documents({"status": build_status_match_query("ASSIGNED")})
-    completed_bookings = await db.bookings.count_documents({"status": build_status_match_query("COMPLETED")})
+    assigned_bookings = await db.bookings.count_documents({
+        **active_booking,
+        "status": build_status_match_query("ASSIGNED"),
+    })
+    completed_bookings = await db.bookings.count_documents({
+        **active_booking,
+        "status": build_status_match_query("COMPLETED"),
+    })
     total_clients = await db.users.count_documents({"role": "client"})
     total_drivers = await db.users.count_documents({"role": build_driver_role_query()})
     available_drivers = await db.users.count_documents({"role": build_driver_role_query(), "is_available": True})
@@ -7091,7 +7184,7 @@ async def get_admin_stats(request: Request):
 async def get_all_bookings(request: Request, status: Optional[str] = None, include_unpaid_pending: bool = False):
     await require_admin(request)
 
-    query = {}
+    query = {"admin_deleted_at": {"$exists": False}}
     normalized_status = normalize_booking_status(status) if status else None
     if normalized_status:
         query["status"] = build_status_match_query(normalized_status)
@@ -7112,17 +7205,77 @@ async def get_all_bookings(request: Request, status: Optional[str] = None, inclu
 async def get_admin_booking_detail(booking_id: str, request: Request):
     await require_admin(request)
     booking = await db.bookings.find_one({"id": booking_id}, {"_id": 0})
-    if not booking:
+    if not booking or booking.get("admin_deleted_at"):
         raise HTTPException(status_code=404, detail="Réservation non trouvée")
     enrich_booking_payment_tracking(booking)
     return BookingResponse(**booking)
+
+
+@api_router.delete("/admin/bookings/{booking_id}")
+async def delete_admin_booking(booking_id: str, request: Request):
+    admin = await require_admin(request)
+    booking = await db.bookings.find_one({"id": booking_id}, {"_id": 0})
+    if not booking or booking.get("admin_deleted_at"):
+        raise HTTPException(status_code=404, detail="Réservation non trouvée")
+
+    session_id = booking.get("stripe_checkout_session_id")
+    if session_id:
+        _ensure_stripe_configured()
+        try:
+            stripe_session = stripe.checkout.Session.retrieve(session_id)
+            stripe_status = _normalized_stripe_value(stripe_session, "status")
+            if _is_paid_checkout_session(stripe_session):
+                pass
+            elif stripe_status == "open":
+                stripe.checkout.Session.expire(session_id)
+            elif stripe_status != "expired":
+                raise HTTPException(
+                    status_code=409,
+                    detail="Cette session Stripe est encore en traitement. Réessayez après sa finalisation.",
+                )
+        except HTTPException:
+            raise
+        except Exception as exc:
+            logger.error("Failed to expire Stripe session before deleting booking %s: %s", booking_id, exc)
+            raise HTTPException(
+                status_code=409,
+                detail="Impossible de sécuriser la session Stripe. La course n’a pas été supprimée.",
+            )
+
+    expected = {
+        "id": booking_id,
+        "status": booking.get("status"),
+        "payment_status": booking.get("payment_status"),
+        "stripe_checkout_session_id": booking.get("stripe_checkout_session_id"),
+        "admin_deleted_at": {"$exists": False},
+    }
+    now = datetime.now(timezone.utc)
+    result = await db.bookings.update_one(
+        expected,
+        {
+            "$set": {
+                "admin_deleted_at": now,
+                "admin_deleted_by": admin.get("id") or admin.get("email"),
+                "admin_deleted_reason": "Suppression manuelle depuis la liste des courses",
+            },
+        },
+    )
+    if result.modified_count != 1:
+        raise HTTPException(status_code=409, detail="La course a changé. Actualisez puis réessayez.")
+    logger.warning(
+        "Booking %s hidden by administrator %s",
+        booking_id,
+        admin.get("id") or admin.get("email") or "unknown",
+    )
+    return {"message": "Course retirée de la liste"}
+
 
 @api_router.post("/admin/bookings/{booking_id}/assign-self")
 async def admin_assign_self(booking_id: str, request: Request, body: AdminAssignSelfRequest = None):
     """Admin assigns themselves to a booking and marks it as fulfilled_by_admin (no commission)."""
     admin = await require_admin(request)
     booking = await db.bookings.find_one({"id": booking_id})
-    if not booking:
+    if not booking or booking.get("admin_deleted_at"):
         raise HTTPException(status_code=404, detail="Réservation non trouvée")
     if normalize_booking_status(booking.get("status")) not in ["QUOTE_ACCEPTED", "ORDER_ISSUED"]:
         raise HTTPException(status_code=400, detail="L'auto-affectation admin est possible uniquement après validation du devis")
@@ -7153,7 +7306,7 @@ async def admin_assign_self(booking_id: str, request: Request, body: AdminAssign
             update_fields["admin_vehicle_brand"] = vehicle["brand"]
 
     await db.bookings.update_one(
-        {"id": booking_id},
+        {"id": booking_id, "admin_deleted_at": {"$exists": False}},
         {"$set": update_fields}
     )
     updated = await db.bookings.find_one({"id": booking_id}, {"_id": 0})
@@ -7173,7 +7326,7 @@ async def update_booking_status_admin(booking_id: str, status_update: BookingSta
     admin = await require_admin(request)
 
     booking = await db.bookings.find_one({"id": booking_id})
-    if not booking:
+    if not booking or booking.get("admin_deleted_at"):
         raise HTTPException(status_code=404, detail="Réservation non trouvée")
 
     if booking.get("driver_id") != admin["id"] or booking.get("fulfilled_by_admin") is not True:
@@ -7187,7 +7340,13 @@ async def update_booking_status_admin(booking_id: str, status_update: BookingSta
     validate_booking_status_transition(previous_status, next_status)
 
     result = await db.bookings.update_one(
-        {"id": booking_id, "driver_id": admin["id"], "status": previous_status, "waiting": booking.get("waiting")},
+        {
+            "id": booking_id,
+            "driver_id": admin["id"],
+            "status": previous_status,
+            "waiting": booking.get("waiting"),
+            "admin_deleted_at": {"$exists": False},
+        },
         {"$set": {"status": next_status, **(stop_waiting_fields(booking) if next_status != "ASSIGNED" else {})}}
     )
     if result.matched_count != 1:
@@ -7415,7 +7574,7 @@ async def assign_booking_to_driver(booking_id: str, assign_data: AssignBooking, 
     await require_admin(request)
 
     booking = await db.bookings.find_one({"id": booking_id})
-    if not booking:
+    if not booking or booking.get("admin_deleted_at"):
         raise HTTPException(status_code=404, detail="Réservation non trouvée")
     status = normalize_booking_status(booking.get("status"))
     replacing = assign_data.expected_driver_id is not None
@@ -7445,7 +7604,13 @@ async def assign_booking_to_driver(booking_id: str, assign_data: AssignBooking, 
     if not replacing:
         update_fields["pre_assignment_status"] = status
     result = await db.bookings.update_one(
-        {"id": booking_id, "status": booking["status"], "driver_id": booking.get("driver_id"), "waiting": booking.get("waiting")},
+        {
+            "id": booking_id,
+            "status": booking["status"],
+            "driver_id": booking.get("driver_id"),
+            "waiting": booking.get("waiting"),
+            "admin_deleted_at": {"$exists": False},
+        },
         {"$set": update_fields},
     )
     if result.matched_count != 1:
@@ -7492,7 +7657,7 @@ async def assign_booking_to_driver(booking_id: str, assign_data: AssignBooking, 
 async def receive_booking(booking_id: str, request: Request):
     await require_admin(request)
     booking = await db.bookings.find_one({"id": booking_id})
-    if not booking:
+    if not booking or booking.get("admin_deleted_at"):
         raise HTTPException(status_code=404, detail="Réservation non trouvée")
     if normalize_booking_status(booking.get("status")) != "DRAFT":
         raise HTTPException(status_code=400, detail="Seules les courses en brouillon peuvent être réceptionnées")
@@ -7504,7 +7669,7 @@ async def receive_booking(booking_id: str, request: Request):
 async def update_booking_commission(booking_id: str, payload: BookingCommissionUpdate, request: Request):
     await require_admin(request)
     booking = await db.bookings.find_one({"id": booking_id})
-    if not booking:
+    if not booking or booking.get("admin_deleted_at"):
         raise HTTPException(status_code=404, detail="Réservation non trouvée")
     if booking.get("financial_snapshot"):
         raise HTTPException(409, "Commission figée sur facture émise ; utilisez un document correctif")
@@ -7518,7 +7683,10 @@ async def update_booking_commission(booking_id: str, payload: BookingCommissionU
 @api_router.get("/admin/bookings/{booking_id}/charge-draft")
 async def get_admin_charge_draft(booking_id: str, request: Request):
     await require_admin(request)
-    if not await db.bookings.find_one({"id": booking_id}, {"_id": 0, "id": 1}):
+    if not await db.bookings.find_one(
+        {"id": booking_id, "admin_deleted_at": {"$exists": False}},
+        {"_id": 0, "id": 1},
+    ):
         raise HTTPException(404, "Réservation non trouvée")
     return await ChargeDrafts(db.charge_drafts).get(booking_id)
 
@@ -7526,7 +7694,10 @@ async def get_admin_charge_draft(booking_id: str, request: Request):
 @api_router.put("/admin/bookings/{booking_id}/charge-draft")
 async def save_admin_charge_draft(booking_id: str, payload: ChargeDraftUpdate, request: Request):
     admin = await require_admin(request)
-    if not await db.bookings.find_one({"id": booking_id}, {"_id": 0, "id": 1}):
+    if not await db.bookings.find_one(
+        {"id": booking_id, "admin_deleted_at": {"$exists": False}},
+        {"_id": 0, "id": 1},
+    ):
         raise HTTPException(404, "Réservation non trouvée")
     return await ChargeDrafts(db.charge_drafts).save(booking_id, payload, admin["id"])
 
@@ -7539,7 +7710,7 @@ async def get_admin_billing_capabilities(request: Request):
 
 async def require_supplementary_booking(booking_id: str) -> dict:
     booking = await db.bookings.find_one({"id": booking_id}, {"_id": 0})
-    if not booking:
+    if not booking or booking.get("admin_deleted_at"):
         raise HTTPException(404, "Réservation non trouvée")
     return booking
 
@@ -7826,7 +7997,7 @@ async def download_admin_supplementary_pdf(booking_id: str, invoice_id: str, req
 async def record_admin_booking_payment(booking_id: str, payload: BookingManualPaymentUpdate, request: Request):
     admin = await require_admin(request)
     booking = await db.bookings.find_one({"id": booking_id}, {"_id": 0})
-    if not booking:
+    if not booking or booking.get("admin_deleted_at"):
         raise HTTPException(status_code=404, detail="Réservation non trouvée")
     if payload.amount <= 0:
         raise HTTPException(status_code=400, detail="Le montant reçu doit être supérieur à 0")
@@ -7869,7 +8040,12 @@ async def record_admin_booking_payment(booking_id: str, payload: BookingManualPa
         "payment_completed_at": paid_at if payment_status == "paid" else None,
         "manual_payments": manual_payments,
     }
-    await db.bookings.update_one({"id": booking_id}, {"$set": update_data})
+    payment_update = await db.bookings.update_one(
+        {"id": booking_id, "admin_deleted_at": {"$exists": False}},
+        {"$set": update_data},
+    )
+    if payment_update.matched_count != 1:
+        raise HTTPException(status_code=409, detail="La course a changé. Actualisez puis réessayez.")
 
     updated_booking = {**booking, **update_data}
     enrich_booking_payment_tracking(updated_booking)
@@ -7879,7 +8055,7 @@ async def record_admin_booking_payment(booking_id: str, payload: BookingManualPa
 async def handle_booking_cancellation(booking_id: str, payload: BookingCancellationDecision, request: Request):
     admin = await require_admin(request)
     booking = await db.bookings.find_one({"id": booking_id})
-    if not booking:
+    if not booking or booking.get("admin_deleted_at"):
         raise HTTPException(status_code=404, detail="Réservation non trouvée")
     if normalize_booking_status(booking.get("status")) != "cancellation_requested":
         raise HTTPException(status_code=400, detail="Cette réservation n'a pas de demande d'annulation en attente")
@@ -7895,7 +8071,12 @@ async def handle_booking_cancellation(booking_id: str, payload: BookingCancellat
         if refund_trace.get("refund_status") == "succeeded":
             resolved_payment_status = _resolve_refund_payment_status(booking, refund_trace.get("refund_amount")) or booking.get("payment_status")
         result = await db.bookings.update_one(
-            {"id": booking_id, "status": booking["status"], "waiting": booking.get("waiting")},
+            {
+                "id": booking_id,
+                "status": booking["status"],
+                "waiting": booking.get("waiting"),
+                "admin_deleted_at": {"$exists": False},
+            },
             {"$set": {
                 "status": "cancelled",
                 **stop_waiting_fields(booking),
@@ -7938,7 +8119,7 @@ async def handle_booking_cancellation(booking_id: str, payload: BookingCancellat
         fallback_status = "ASSIGNED" if booking.get("driver_id") else "QUOTE_ACCEPTED"
 
     await db.bookings.update_one(
-        {"id": booking_id},
+        {"id": booking_id, "admin_deleted_at": {"$exists": False}},
         {"$set": {
             "status": fallback_status,
             "refund_amount": None,
@@ -7956,7 +8137,7 @@ async def cancel_booking_admin(booking_id: str, payload: AdminCancellationReques
     admin = await require_admin(request)
 
     booking = await db.bookings.find_one({"id": booking_id})
-    if not booking:
+    if not booking or booking.get("admin_deleted_at"):
         raise HTTPException(status_code=404, detail="Réservation non trouvée")
 
     if normalize_booking_status(booking.get("status")) not in ["DRAFT", "QUOTE_SENT", "QUOTE_ACCEPTED", "ORDER_ISSUED", "ASSIGNED"]:
@@ -7991,7 +8172,13 @@ async def cancel_booking_admin(booking_id: str, payload: AdminCancellationReques
     }
 
     result = await db.bookings.update_one(
-        {"id": booking_id, "status": booking["status"], "driver_id": booking.get("driver_id"), "waiting": booking.get("waiting")},
+        {
+            "id": booking_id,
+            "status": booking["status"],
+            "driver_id": booking.get("driver_id"),
+            "waiting": booking.get("waiting"),
+            "admin_deleted_at": {"$exists": False},
+        },
         {"$set": update_data},
     )
     if result.matched_count != 1:
@@ -8038,7 +8225,7 @@ async def update_booking_status_admin(booking_id: str, status_update: BookingSta
     admin = await require_admin(request)
 
     booking = await db.bookings.find_one({"id": booking_id})
-    if not booking:
+    if not booking or booking.get("admin_deleted_at"):
         raise HTTPException(status_code=404, detail="Réservation non trouvée")
 
     previous_status = booking.get("status")
@@ -8046,7 +8233,13 @@ async def update_booking_status_admin(booking_id: str, status_update: BookingSta
     validate_booking_status_transition(previous_status, next_status)
 
     result = await db.bookings.update_one(
-        {"id": booking_id, "status": booking["status"], "driver_id": booking.get("driver_id"), "waiting": booking.get("waiting")},
+        {
+            "id": booking_id,
+            "status": booking["status"],
+            "driver_id": booking.get("driver_id"),
+            "waiting": booking.get("waiting"),
+            "admin_deleted_at": {"$exists": False},
+        },
         {"$set": {"status": next_status, **(stop_waiting_fields(booking) if next_status != "ASSIGNED" else {})}}
     )
     if result.matched_count != 1:
@@ -8067,7 +8260,7 @@ async def update_booking_status_admin(booking_id: str, status_update: BookingSta
 async def admin_update_booking(booking_id: str, payload: dict, request: Request):
     admin = await require_admin(request)
     booking = await db.bookings.find_one({"id": booking_id}, {"_id": 0})
-    if not booking:
+    if not booking or booking.get("admin_deleted_at"):
         raise HTTPException(status_code=404, detail="Réservation non trouvée")
     allowed_fields = [
         "pickup_address",
@@ -8117,7 +8310,12 @@ async def admin_update_booking(booking_id: str, payload: dict, request: Request)
             update_data["payment_completed_at"] = None
             update_data["paid_amount"] = None
             update_data["paid_currency"] = None
-    await db.bookings.update_one({"id": booking_id}, {"$set": update_data})
+    update_result = await db.bookings.update_one(
+        {"id": booking_id, "admin_deleted_at": {"$exists": False}},
+        {"$set": update_data},
+    )
+    if update_result.matched_count != 1:
+        raise HTTPException(status_code=409, detail="La course a changé. Actualisez puis réessayez.")
     updated_booking = await db.bookings.find_one({"id": booking_id}, {"_id": 0})
     enrich_booking_payment_tracking(updated_booking)
     if update_data:
@@ -9188,6 +9386,7 @@ async def estimate_price(
 
 def financial_booking_query():
     return {
+        "admin_deleted_at": {"$exists": False},
         "$or": [
             {"status": {"$regex": "^(COMPLETED|INVOICED|PAID)$", "$options": "i"}},
             {"financial_snapshot": {"$exists": True}},
@@ -9230,7 +9429,17 @@ async def get_financial_stats(request: Request, driver_id: Optional[str] = None)
         totals["total_tva_commission"] += breakdown["tva_commission"]
         totals["total_driver_earnings"] += breakdown["driver_earning"]
 
-    supplementary = (await supplementary_report(db, driver_id=driver_id))["totals"]
+    active_booking_ids = await db.bookings.distinct(
+        "id",
+        {"admin_deleted_at": {"$exists": False}},
+    )
+    supplementary = (
+        await supplementary_report(
+            db,
+            driver_id=driver_id,
+            booking_ids=set(active_booking_ids),
+        )
+    )["totals"]
     for target, source in (
         ("total_revenue_ttc", "amount_ttc_cents"), ("total_revenue_ht", "amount_ht_cents"),
         ("total_tva_client", "vat_cents"), ("total_commission_ttc", "commission_cents"),
@@ -9298,10 +9507,11 @@ async def test_admin_booking_alert(request: Request):
 @api_router.get("/admin/financial/invoices", response_model=List[InvoiceMetadata])
 async def get_financial_invoices(request: Request, driver_id: Optional[str] = None):
     await require_admin(request)
-    query = {}
+    booking_query = {"admin_deleted_at": {"$exists": False}}
     if driver_id:
-        booking_ids = await db.bookings.distinct("id", {"driver_id": driver_id})
-        query["booking_id"] = {"$in": booking_ids}
+        booking_query["driver_id"] = driver_id
+    booking_ids = await db.bookings.distinct("id", booking_query)
+    query = {"booking_id": {"$in": booking_ids}}
     invoices = await db.invoices.find(query, {"_id": 0, "pdf_snapshot": 0}).sort("created_at", -1).to_list(1000)
     return [InvoiceMetadata(**invoice) for invoice in invoices]
 
@@ -9383,7 +9593,18 @@ async def get_driver_earnings(request: Request):
             created_at=booking.get("created_at", datetime.now(timezone.utc))
         ))
 
-    report = await supplementary_report(db, driver_id=driver["id"])
+    active_booking_ids = await db.bookings.distinct(
+        "id",
+        {
+            "admin_deleted_at": {"$exists": False},
+            "driver_id": driver["id"],
+        },
+    )
+    report = await supplementary_report(
+        db,
+        driver_id=driver["id"],
+        booking_ids=set(active_booking_ids),
+    )
     for invoice in report["invoices"]:
         effective = 0 if invoice.get("credit") else 1
         earnings.append(DriverEarning(
@@ -9402,7 +9623,7 @@ async def get_driver_earnings(request: Request):
 async def download_admin_quote_pdf(booking_id: str, request: Request):
     await require_admin(request)
     booking = await db.bookings.find_one({"id": booking_id}, {"_id": 0})
-    if not booking:
+    if not booking or booking.get("admin_deleted_at"):
         raise HTTPException(status_code=404, detail="Réservation non trouvée")
 
     settings = await get_commission_settings()
@@ -9418,7 +9639,7 @@ async def download_admin_quote_pdf(booking_id: str, request: Request):
 async def download_admin_invoice_pdf(booking_id: str, request: Request):
     await require_admin(request)
     booking = await db.bookings.find_one({"id": booking_id}, {"_id": 0})
-    if not booking:
+    if not booking or booking.get("admin_deleted_at"):
         raise HTTPException(status_code=404, detail="Réservation non trouvée")
 
     ensure_client_invoice_available(booking)
@@ -9435,7 +9656,7 @@ async def download_admin_invoice_pdf(booking_id: str, request: Request):
 async def download_admin_driver_invoice_pdf(booking_id: str, request: Request):
     await require_admin(request)
     booking = await db.bookings.find_one({"id": booking_id}, {"_id": 0})
-    if not booking:
+    if not booking or booking.get("admin_deleted_at"):
         raise HTTPException(status_code=404, detail="Réservation non trouvée")
 
     settings = await get_commission_settings()
@@ -9451,7 +9672,7 @@ async def download_admin_driver_invoice_pdf(booking_id: str, request: Request):
 async def download_admin_commission_pdf(booking_id: str, request: Request):
     await require_admin(request)
     booking = await db.bookings.find_one({"id": booking_id}, {"_id": 0})
-    if not booking:
+    if not booking or booking.get("admin_deleted_at"):
         raise HTTPException(status_code=404, detail="Réservation non trouvée")
 
     settings = await get_commission_settings()
@@ -9467,7 +9688,7 @@ async def download_admin_commission_pdf(booking_id: str, request: Request):
 async def download_admin_activity_pdf(booking_id: str, request: Request):
     await require_admin(request)
     booking = await db.bookings.find_one({"id": booking_id}, {"_id": 0})
-    if not booking:
+    if not booking or booking.get("admin_deleted_at"):
         raise HTTPException(status_code=404, detail="Réservation non trouvée")
 
     settings = await get_commission_settings()
@@ -9483,7 +9704,7 @@ async def download_admin_activity_pdf(booking_id: str, request: Request):
 async def download_admin_order_pdf(booking_id: str, request: Request):
     await require_admin(request)
     booking = await db.bookings.find_one({"id": booking_id}, {"_id": 0})
-    if not booking:
+    if not booking or booking.get("admin_deleted_at"):
         raise HTTPException(status_code=404, detail="Réservation non trouvée")
 
     settings = await get_commission_settings()

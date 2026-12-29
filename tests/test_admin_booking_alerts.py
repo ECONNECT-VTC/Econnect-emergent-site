@@ -16,6 +16,104 @@ import server  # noqa: E402
 
 
 class TestAdminBookingAlerts(unittest.IsolatedAsyncioTestCase):
+    async def test_admin_can_delete_unpaid_unassigned_booking(self):
+        booking = {
+            "id": "booking-delete",
+            "status": "QUOTE_ACCEPTED",
+            "payment_status": "pending",
+        }
+        bookings = SimpleNamespace(
+            find_one=AsyncMock(return_value=booking),
+            update_one=AsyncMock(return_value=SimpleNamespace(modified_count=1)),
+        )
+        fake_db = SimpleNamespace(
+            bookings=bookings,
+        )
+
+        with (
+            patch.object(server, "db", fake_db),
+            patch.object(server, "require_admin", AsyncMock(return_value={"id": "admin"})),
+        ):
+            result = await server.delete_admin_booking("booking-delete", Mock())
+
+        self.assertIn("retirée", result["message"])
+        bookings.update_one.assert_awaited_once()
+        update_query = bookings.update_one.await_args.args[0]
+        self.assertEqual(update_query["id"], "booking-delete")
+
+    async def test_admin_can_hide_paid_test_booking_without_deleting_payment_history(self):
+        booking = {
+            "id": "booking-paid",
+            "status": "COMPLETED",
+            "payment_status": "paid",
+            "stripe_checkout_session_id": None,
+        }
+        bookings = SimpleNamespace(
+            find_one=AsyncMock(return_value=booking),
+            update_one=AsyncMock(return_value=SimpleNamespace(modified_count=1)),
+        )
+        fake_db = SimpleNamespace(bookings=bookings)
+
+        with (
+            patch.object(server, "db", fake_db),
+            patch.object(server, "require_admin", AsyncMock(return_value={"id": "admin"})),
+        ):
+            result = await server.delete_admin_booking("booking-paid", Mock())
+
+        self.assertIn("retirée", result["message"])
+        update = bookings.update_one.await_args.args[1]["$set"]
+        self.assertIn("admin_deleted_at", update)
+        self.assertEqual(booking["payment_status"], "paid")
+
+    async def test_admin_delete_is_idempotent_for_already_hidden_booking(self):
+        booking = {
+            "id": "booking-hidden",
+            "admin_deleted_at": server.datetime.now(server.timezone.utc),
+        }
+        fake_db = SimpleNamespace(
+            bookings=SimpleNamespace(find_one=AsyncMock(return_value=booking)),
+        )
+
+        with (
+            patch.object(server, "db", fake_db),
+            patch.object(server, "require_admin", AsyncMock(return_value={"id": "admin"})),
+        ):
+            with self.assertRaises(server.HTTPException) as raised:
+                await server.delete_admin_booking("booking-hidden", Mock())
+
+        self.assertEqual(raised.exception.status_code, 404)
+
+    async def test_admin_delete_expires_open_stripe_checkout_before_hiding_booking(self):
+        booking = {
+            "id": "booking-open-stripe",
+            "status": "QUOTE_ACCEPTED",
+            "payment_status": "pending",
+            "stripe_checkout_session_id": "cs_open",
+        }
+        bookings = SimpleNamespace(
+            find_one=AsyncMock(return_value=booking),
+            update_one=AsyncMock(return_value=SimpleNamespace(modified_count=1)),
+        )
+        fake_db = SimpleNamespace(
+            bookings=bookings,
+        )
+
+        with (
+            patch.object(server, "db", fake_db),
+            patch.object(server, "require_admin", AsyncMock(return_value={"id": "admin"})),
+            patch.object(server, "STRIPE_SECRET_KEY", "sk_test"),
+            patch.object(server.stripe.checkout.Session, "retrieve", return_value={
+                "id": "cs_open",
+                "status": "open",
+                "payment_status": "unpaid",
+            }),
+            patch.object(server.stripe.checkout.Session, "expire") as expire,
+        ):
+            await server.delete_admin_booking("booking-open-stripe", Mock())
+
+        expire.assert_called_once_with("cs_open")
+        bookings.update_one.assert_awaited_once()
+
     async def test_new_booking_alert_contains_actionable_booking_details(self):
         booking = {
             "id": "1234567890abcdef",
