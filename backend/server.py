@@ -3534,7 +3534,10 @@ async def _refund_booking_payment(booking: dict, amount: Optional[float], initia
             "refund_initiated_by": booking.get("refund_initiated_by"),
         }
 
-    if booking.get("payment_status") != "paid" or not booking.get("stripe_payment_intent_id"):
+    if (
+        booking.get("payment_status") not in {"paid", "partially_paid"}
+        or not booking.get("stripe_payment_intent_id")
+    ):
         return {
             "stripe_refund_id": None,
             "refund_amount": None,
@@ -3567,7 +3570,13 @@ async def _refund_booking_payment(booking: dict, amount: Optional[float], initia
         refund_payload["amount"] = int(round(refund_amount * 100))
 
     try:
-        stripe_refund = stripe.Refund.create(**refund_payload)
+        stripe_refund = stripe.Refund.create(
+            **refund_payload,
+            idempotency_key=(
+                f"booking-refund-{booking['id']}-{booking['stripe_payment_intent_id']}-"
+                f"{int(round(refund_amount * 100))}"
+            ),
+        )
     except stripe.error.StripeError as exc:
         raise HTTPException(status_code=502, detail=f"Échec du remboursement Stripe: {str(exc)}")
 
@@ -6613,6 +6622,90 @@ async def _handle_checkout_session_expired(session: dict) -> None:
     )
 
 
+async def _handle_stripe_refund_webhook(refund: dict) -> None:
+    payment_intent_id = _stripe_value(refund, "payment_intent")
+    refund_id = _stripe_value(refund, "id")
+    if not payment_intent_id or not refund_id:
+        return
+
+    booking = await db.bookings.find_one(
+        {
+            "stripe_payment_intent_id": payment_intent_id,
+            "admin_deleted_at": {"$exists": False},
+        },
+        {"_id": 0},
+    )
+    if not booking:
+        return
+
+    event_refund_amount = _stripe_amount_to_float(_stripe_value(refund, "amount"))
+    if event_refund_amount is None:
+        return
+    event_refund_status = _normalized_stripe_value(refund, "status") or "pending"
+
+    refund_records = [refund]
+    try:
+        refund_list = stripe.Refund.list(payment_intent=payment_intent_id, limit=100)
+        listed_refunds = _stripe_value(refund_list, "data")
+        if listed_refunds:
+            refund_records = list(listed_refunds)
+            if not any(_stripe_value(item, "id") == refund_id for item in refund_records):
+                refund_records.append(refund)
+    except stripe.error.StripeError as exc:
+        logger.warning(
+            f"Unable to aggregate Stripe refunds for booking {booking['id']}: {exc}"
+        )
+
+    refund_amount = round_amount(sum(
+        _stripe_amount_to_float(_stripe_value(item, "amount")) or 0.0
+        for item in refund_records
+        if _normalized_stripe_value(item, "status") == "succeeded"
+    ))
+    successful_refund = next(
+        (
+            item
+            for item in refund_records
+            if _normalized_stripe_value(item, "status") == "succeeded"
+        ),
+        None,
+    )
+    refund_status = (
+        "succeeded"
+        if successful_refund
+        else event_refund_status
+    )
+    refunded_at = datetime.now(timezone.utc)
+    created = _stripe_value(refund, "created")
+    if created:
+        refunded_at = datetime.fromtimestamp(float(created), tz=timezone.utc)
+
+    update_data = {
+        "stripe_refund_id": refund_id,
+        "refund_amount": refund_amount if refund_status == "succeeded" else event_refund_amount,
+        "refund_currency": (
+            _stripe_value(refund, "currency") or booking.get("paid_currency") or "EUR"
+        ).upper(),
+        "refund_status": refund_status,
+        "refunded_at": refunded_at,
+        "refund_initiated_by": "stripe_webhook",
+    }
+    if refund_status == "succeeded":
+        update_data["payment_status"] = (
+            _resolve_refund_payment_status(booking, refund_amount)
+            or booking.get("payment_status")
+        )
+
+    result = await db.bookings.update_one(
+        {
+            "id": booking["id"],
+            "stripe_payment_intent_id": payment_intent_id,
+            "admin_deleted_at": {"$exists": False},
+        },
+        {"$set": update_data},
+    )
+    if result.matched_count != 1:
+        return
+
 @api_router.post("/stripe/webhook")
 async def stripe_webhook(request: Request):
     _ensure_stripe_configured()
@@ -6628,18 +6721,21 @@ async def stripe_webhook(request: Request):
     except stripe.error.SignatureVerificationError:
         raise HTTPException(status_code=400, detail="Signature webhook Stripe invalide")
 
-    if _stripe_value(event, "type") in {
+    event_type = _stripe_value(event, "type")
+    event_data = _stripe_value(event, "data") or {}
+    event_object = _stripe_value(event_data, "object", {})
+
+    if event_type in {"refund.created", "refund.updated"}:
+        await _handle_stripe_refund_webhook(event_object)
+    elif event_type in {
         "checkout.session.completed", "checkout.session.async_payment_succeeded", "checkout.session.expired",
     }:
-        data = _stripe_value(event, "data") or {}
-        session = _stripe_value(data, "object", {})
-        event_type = _stripe_value(event, "type")
-        if (_stripe_value(session, "metadata") or {}).get("payment_scope") == "supplementary":
-            await reconcile_checkout(db, session)
+        if (_stripe_value(event_object, "metadata") or {}).get("payment_scope") == "supplementary":
+            await reconcile_checkout(db, event_object)
         elif event_type == "checkout.session.expired":
-            await _handle_checkout_session_expired(session)
+            await _handle_checkout_session_expired(event_object)
         else:
-            await _handle_checkout_session_completed(session)
+            await _handle_checkout_session_completed(event_object)
 
     return {"received": True}
 

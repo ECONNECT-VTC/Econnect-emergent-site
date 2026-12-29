@@ -6,6 +6,8 @@ import {
   trackDateSelected,
   trackDropoffSelected,
   trackFormStart,
+  trackGenerateLead,
+  trackBookingConfirmed,
   trackPhoneClick,
   trackPickupSelected,
   trackPriceShown,
@@ -82,6 +84,34 @@ describe('GA4 booking funnel', () => {
       ['event', 'dropoff_selected'],
       ['event', 'date_selected'],
     ]);
+  });
+
+  it('tracks a confirmed lead once with its booking value and transaction id', () => {
+    expect(trackGenerateLead('booking-123456', 120.555)).toBe(true);
+    expect(trackBookingConfirmed('booking-123456', 120.555)).toBe(true);
+    expect(trackGenerateLead('booking-123456', 120.555)).toBe(false);
+    expect(trackBookingConfirmed('booking-123456', 120.555)).toBe(false);
+
+    expect(window.gtag).toHaveBeenNthCalledWith(1, 'event', 'generate_lead', {
+      send_to: 'G-X58BT0BG10',
+      event_category: 'booking',
+      value: 120.56,
+      currency: 'EUR',
+      transaction_id: 'booking-123456',
+    });
+    expect(window.gtag).toHaveBeenNthCalledWith(2, 'event', 'booking_confirmed', {
+      send_to: 'G-X58BT0BG10',
+      event_category: 'booking',
+      value: 120.56,
+      currency: 'EUR',
+      transaction_id: 'booking-123456',
+    });
+  });
+
+  it('does not track confirmation events without a valid booking amount', () => {
+    expect(trackGenerateLead('booking-1', 0)).toBe(false);
+    expect(trackBookingConfirmed('', 120)).toBe(false);
+    expect(window.gtag).not.toHaveBeenCalled();
   });
 
   it('distinguishes booking modes for landing form and price events', () => {

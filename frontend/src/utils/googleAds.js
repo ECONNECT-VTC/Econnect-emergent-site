@@ -173,10 +173,29 @@ export const trackBookingConversion = (bookingId) => {
   }
 };
 
-export const trackBookingConfirmed = (bookingId) => trackGa4Event('booking_confirmed', {
-  event_category: 'booking',
-  booking_reference: String(bookingId || '').slice(0, 6).toUpperCase(),
-}, String(bookingId || '').slice(0, 24));
+const bookingConfirmationParameters = (bookingId, amount) => {
+  const transactionId = String(bookingId || '');
+  const value = Number(amount);
+  if (!transactionId || !Number.isFinite(value) || value <= 0) return null;
+  return {
+    transaction_id: transactionId,
+    value: Number(value.toFixed(2)),
+    currency: 'EUR',
+    event_category: 'booking',
+  };
+};
+
+export const trackGenerateLead = (bookingId, amount) => {
+  const parameters = bookingConfirmationParameters(bookingId, amount);
+  if (!parameters) return false;
+  return trackGa4Event('generate_lead', parameters, String(bookingId));
+};
+
+export const trackBookingConfirmed = (bookingId, amount) => {
+  const parameters = bookingConfirmationParameters(bookingId, amount);
+  if (!parameters) return false;
+  return trackGa4Event('booking_confirmed', parameters, String(bookingId));
+};
 
 export const trackPaymentStarted = (bookingId) => trackGa4Event('payment_started', {
   event_category: 'booking',

@@ -12,12 +12,15 @@ Renseigner dans `backend/.env` :
 ## Webhook Stripe
 
 - Endpoint backend : `POST /api/stripe/webhook`
-- Événement minimum à écouter : `checkout.session.completed`
+- Événements minimum à écouter : `checkout.session.completed`,
+  `checkout.session.async_payment_succeeded`, `checkout.session.expired`,
+  `refund.created`, `refund.updated`
 
 ### Configuration Dashboard Stripe
 
 1. Créer un endpoint webhook vers `https://<backend>/api/stripe/webhook`
-2. Sélectionner `checkout.session.completed`
+2. Sélectionner les événements listés ci-dessus, notamment `refund.created`
+   et `refund.updated` pour synchroniser les remboursements lancés depuis Stripe
 3. Copier le **Signing secret** et le placer dans `STRIPE_WEBHOOK_SECRET`
 
 ### En local avec Stripe CLI

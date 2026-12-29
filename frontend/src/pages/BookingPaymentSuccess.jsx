@@ -20,7 +20,12 @@ import {
   getPublicBooking,
   selectPublicPaymentMethod,
 } from '@/utils/bookingCheckout';
-import { trackBookingConfirmed, trackBookingConversion, trackPaymentStarted } from '@/utils/googleAds';
+import {
+  trackBookingConfirmed,
+  trackBookingConversion,
+  trackGenerateLead,
+  trackPaymentStarted,
+} from '@/utils/googleAds';
 import { formatBookingReference } from '@/utils/bookingReference';
 
 const BookingPaymentSuccess = () => {
@@ -45,7 +50,6 @@ const BookingPaymentSuccess = () => {
       return response.booking;
     }
     const guestBooking = await getPublicBooking(bookingId);
-    trackBookingConfirmed(guestBooking.id);
     return guestBooking;
   }, [bookingId, sessionId]);
 
@@ -76,6 +80,19 @@ const BookingPaymentSuccess = () => {
     };
     loadBooking();
   }, [bookingId, sessionId, loadPublicBooking]);
+
+  useEffect(() => {
+    if (!booking?.id) return;
+    const paymentConfirmed = ['paid', 'partially_paid'].includes(booking.payment_status);
+    const cancelledBooking = ['cancelled', 'cancellation_requested'].includes(
+      String(booking.status || '').toLowerCase(),
+    );
+    const deferredBookingConfirmed = booking.payment_method === 'invoice' && !cancelledBooking;
+    if (!paymentConfirmed && !deferredBookingConfirmed) return;
+
+    trackGenerateLead(booking.id, booking.estimated_price);
+    trackBookingConfirmed(booking.id, booking.estimated_price);
+  }, [booking]);
 
   const payOnline = async () => {
     setError('');
