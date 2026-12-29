@@ -96,6 +96,7 @@ jest.mock('@phosphor-icons/react', () => ({
   MapPin: () => null,
   User: () => null,
   DownloadSimple: () => null,
+  Trash: () => null,
 }), { virtual: true });
 jest.mock('@/utils/vehicleCategories', () => ({
   getCategoryDisplayName: (value) => value,

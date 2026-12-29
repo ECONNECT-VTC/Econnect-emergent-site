@@ -99,6 +99,34 @@ class TestGenerateFinancialPDF(unittest.TestCase):
         pdf = generate_financial_pdf(SAMPLE_BOOKING, SAMPLE_SETTINGS, "invoice", "000001")
         self._assert_valid_pdf(pdf, "invoice")
 
+    def test_long_addresses_are_wrapped_inside_document_descriptions(self):
+        long_pickup = (
+            "12 bis avenue de l'Accueil Passagers Très Long, "
+            "Résidence Les Portes de l'Aéroport, 93220 Gagny, France"
+        )
+        long_dropoff = (
+            "Terminal 2E, Hall K, Aéroport Paris-Charles de Gaulle, "
+            "95700 Roissy-en-France, France, point de rendez-vous numéro 8"
+        )
+        booking = {
+            **SAMPLE_BOOKING,
+            "pickup_address": long_pickup,
+            "dropoff_address": long_dropoff,
+        }
+
+        for document_type in ("invoice", "quote", "commission", "driver", "activity"):
+            with self.subTest(document_type=document_type), patch.object(
+                server.canvas.Canvas, "drawString"
+            ) as draw_string:
+                pdf = generate_financial_pdf(booking, SAMPLE_SETTINGS, document_type, "000001")
+                self._assert_valid_pdf(pdf, document_type)
+                drawn = [str(call.args[2]) for call in draw_string.call_args_list]
+                if document_type not in {"driver"}:
+                    self.assertFalse(any(long_pickup in value for value in drawn))
+                    self.assertFalse(any(long_dropoff in value for value in drawn))
+                self.assertTrue(any("12 bis avenue" in value for value in drawn))
+                self.assertTrue(any("Terminal 2E" in value for value in drawn))
+
     def test_quote_document_uses_client_invoice_style_with_quote_wording(self):
         captured_strings = []
         original_draw_string = server.canvas.Canvas.drawString

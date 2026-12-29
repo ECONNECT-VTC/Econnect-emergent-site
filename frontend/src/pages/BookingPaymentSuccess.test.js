@@ -191,4 +191,35 @@ describe('BookingPaymentSuccess', () => {
     expect(container.textContent).toContain('160.00 €');
     expect(container.textContent).toContain('en espèces');
   });
+
+  it('keeps booking details and retry actions visible when Stripe verification fails', async () => {
+    mockConfirmBookingPayment.mockRejectedValueOnce({
+      response: { data: { detail: 'Paiement Stripe en cours de traitement.' } },
+    });
+    mockGetPublicBooking.mockResolvedValue({
+      id: 'booking_1',
+      client_id: null,
+      client_name: 'Client Test',
+      client_email: 'client@test.com',
+      pickup_address: '10 avenue très longue, 93220 Gagny',
+      dropoff_address: 'Aéroport Paris-Charles de Gaulle, Terminal 2, Roissypôle',
+      pickup_date: '20/06/2026',
+      pickup_time: '10:30',
+      passenger_count: 1,
+      estimated_price: 40,
+      payment_status: 'pending',
+      payment_method: 'cb',
+      stripe_checkout_session_id: 'cs_test_1',
+    });
+
+    await act(async () => root.render(<BookingPaymentSuccess />));
+    await act(async () => Promise.resolve());
+
+    expect(mockGetPublicBooking).toHaveBeenCalledWith('booking_1');
+    expect(container.textContent).toContain('Paiement Stripe en cours de traitement.');
+    expect(container.textContent).toContain('Payer 40.00 € en ligne');
+    expect(container.textContent).toContain('Vérifier le paiement Stripe');
+    expect(container.textContent).toContain('Retour à l’accueil');
+    expect(container.textContent).toContain('Nouvelle réservation');
+  });
 });

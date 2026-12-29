@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import {
+  ArrowLeft,
   Calendar,
   CarSimple,
   CheckCircle,
@@ -32,6 +33,22 @@ const BookingPaymentSuccess = () => {
   const bookingId = searchParams.get('booking_id');
   const sessionId = searchParams.get('session_id');
 
+  const loadPublicBooking = useCallback(async ({ verifyPayment = false } = {}) => {
+    if (!bookingId) {
+      throw new Error('Identifiant de réservation introuvable.');
+    }
+    if (verifyPayment && sessionId) {
+      const response = await confirmBookingPayment(bookingId, sessionId);
+      if (response.verified || ['paid', 'partially_paid'].includes(response.booking?.payment_status)) {
+        trackBookingConversion(response.booking?.id || bookingId);
+      }
+      return response.booking;
+    }
+    const guestBooking = await getPublicBooking(bookingId);
+    trackBookingConfirmed(guestBooking.id);
+    return guestBooking;
+  }, [bookingId, sessionId]);
+
   useEffect(() => {
     clearBookingCheckoutDraft();
     const loadBooking = async () => {
@@ -41,16 +58,15 @@ const BookingPaymentSuccess = () => {
         return;
       }
       try {
-        if (sessionId) {
-          const response = await confirmBookingPayment(bookingId, sessionId);
-          setBooking(response.booking);
-          if (response.verified || ['paid', 'partially_paid'].includes(response.booking?.payment_status)) {
-            trackBookingConversion(response.booking?.id || bookingId);
-          }
-        } else {
-          const guestBooking = await getPublicBooking(bookingId);
-          setBooking(guestBooking);
-          trackBookingConfirmed(guestBooking.id);
+        try {
+          setBooking(await loadPublicBooking({ verifyPayment: Boolean(sessionId) }));
+        } catch (paymentError) {
+          if (!sessionId) throw paymentError;
+          setBooking(await getPublicBooking(bookingId));
+          setError(
+            paymentError?.response?.data?.detail
+            || 'Le paiement est en cours de synchronisation. Vous pouvez vérifier à nouveau dans quelques instants.'
+          );
         }
       } catch (err) {
         setError(err?.response?.data?.detail || 'Réservation introuvable.');
@@ -59,7 +75,7 @@ const BookingPaymentSuccess = () => {
       }
     };
     loadBooking();
-  }, [bookingId, sessionId]);
+  }, [bookingId, sessionId, loadPublicBooking]);
 
   const payOnline = async () => {
     setError('');
@@ -71,6 +87,22 @@ const BookingPaymentSuccess = () => {
       window.location.assign(checkout.checkout_url);
     } catch (err) {
       setError(err?.response?.data?.detail || 'Impossible de lancer le paiement en ligne.');
+      setActionLoading('');
+    }
+  };
+
+  const retryPaymentVerification = async () => {
+    setError('');
+    setActionLoading('verification');
+    try {
+      const response = await confirmBookingPayment(bookingId, sessionId || booking?.stripe_checkout_session_id);
+      setBooking(response.booking);
+      if (!(response.verified || ['paid', 'partially_paid'].includes(response.booking?.payment_status))) {
+        setError('Le paiement Stripe n’est pas encore confirmé. Réessayez dans quelques instants.');
+      }
+    } catch (err) {
+      setError(err?.response?.data?.detail || 'Impossible de vérifier le paiement Stripe.');
+    } finally {
       setActionLoading('');
     }
   };
@@ -112,13 +144,21 @@ const BookingPaymentSuccess = () => {
   return (
     <div className="min-h-screen bg-[#0A0A0A] px-4 py-16 text-white sm:px-6">
       <div className="mx-auto max-w-3xl rounded-2xl border border-[#D4AF37]/25 bg-[#111] p-6 shadow-2xl sm:p-10">
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
+          <Link to={`/${lang}`} className="inline-flex items-center gap-2 text-sm font-medium text-[#D4AF37] hover:text-[#F3D67A]">
+            <ArrowLeft size={17} /> Retour à l’accueil
+          </Link>
+          <Link to="/vtc-paris" className="text-sm text-[#A1A1AA] underline decoration-white/20 underline-offset-4 hover:text-white">
+            Nouvelle réservation
+          </Link>
+        </div>
         <div className="text-center">
           <CheckCircle size={52} weight="fill" className="mx-auto text-[#D4AF37]" />
           <h1 className="mt-5 text-3xl font-bold font-['Cormorant_Garamond'] sm:text-4xl">
             Merci {firstName}{firstName ? ' ' : ''}!
           </h1>
           <p className="mt-2 text-lg text-[#F3D67A]">
-            Référence {formatBookingReference(booking?.id || bookingId)} — votre course est confirmée.
+          Référence {formatBookingReference(booking?.id || bookingId)} — votre demande est enregistrée.
           </p>
         </div>
 
@@ -129,7 +169,10 @@ const BookingPaymentSuccess = () => {
             <div className="mt-8 grid gap-3 rounded-xl border border-[#D4AF37]/20 bg-[#1E1E1E] p-5 text-sm text-[#C7B588] sm:grid-cols-2">
               <p className="flex items-center gap-2"><Calendar size={16} className="text-[#D4AF37]" /> {booking.pickup_date} à {booking.pickup_time}</p>
               <p className="flex items-center gap-2"><CarSimple size={16} className="text-[#D4AF37]" /> {booking.vehicle_category_name || 'Véhicule confirmé'}</p>
-              <p className="flex items-start gap-2 sm:col-span-2"><MapPin size={16} className="mt-0.5 shrink-0 text-[#D4AF37]" /> {booking.pickup_address} → {booking.dropoff_address}</p>
+              <p className="flex min-w-0 items-start gap-2 sm:col-span-2">
+                <MapPin size={16} className="mt-0.5 shrink-0 text-[#D4AF37]" />
+                <span className="min-w-0 break-words">{booking.pickup_address} → {booking.dropoff_address}</span>
+              </p>
               <p className="flex items-center gap-2"><Users size={16} className="text-[#D4AF37]" /> {booking.passenger_count} passager{booking.passenger_count > 1 ? 's' : ''}</p>
               <p className="text-right text-xl font-bold text-[#F3D67A]">{amount.toFixed(2)} € TTC</p>
               {booking.flight_number && <p className="sm:col-span-2">Vol : {booking.flight_number}</p>}
@@ -168,6 +211,16 @@ const BookingPaymentSuccess = () => {
                       : `Payer ${amount.toFixed(2)} € en ligne`}
                 </button>
                 <p className="mt-2 text-center text-xs text-[#A1A1AA]">Carte, Apple Pay ou Google Pay via Stripe.</p>
+                {(sessionId || booking.stripe_checkout_session_id) && (
+                  <button
+                    type="button"
+                    onClick={retryPaymentVerification}
+                    disabled={Boolean(actionLoading)}
+                    className="mt-3 min-h-11 w-full rounded-lg border border-[#D4AF37]/40 px-4 text-sm font-semibold text-[#F3D67A] hover:bg-[#D4AF37]/10 disabled:opacity-60"
+                  >
+                    {actionLoading === 'verification' ? 'Vérification en cours…' : 'Vérifier le paiement Stripe'}
+                  </button>
+                )}
               </div>
             )}
 
@@ -242,6 +295,13 @@ const BookingPaymentSuccess = () => {
 
             <p className="mt-6 flex items-center gap-2 text-xs text-[#A1A1AA]"><EnvelopeSimple size={16} /> Une confirmation est envoyée à {booking.client_email}.</p>
           </>
+        )}
+        {!booking && (
+          <div className="mt-7 text-center">
+            <Link to={`/${lang}`} className="inline-flex min-h-11 items-center rounded-lg bg-[#D4AF37] px-5 font-semibold text-black">
+              Retourner sur le site
+            </Link>
+          </div>
         )}
       </div>
     </div>
