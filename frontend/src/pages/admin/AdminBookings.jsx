@@ -497,7 +497,13 @@ const AdminBookings = () => {
         `${API_URL}/api/admin/bookings/${selectedBooking.id}/cancellation`,
         {
           approved: cancellationAction === 'approve',
-          refund_amount: cancellationAction === 'approve' && refundAmount !== '' ? Number(refundAmount) : null,
+          refund_amount:
+            cancellationAction === 'approve'
+            && ['paid', 'partially_paid'].includes(selectedBooking?.payment_status)
+            && selectedBooking?.stripe_payment_intent_id
+            && refundAmount !== ''
+              ? Number(refundAmount)
+              : null,
           retain_supplementary_invoices: retainSupplementary,
         },
         { withCredentials: true }
@@ -576,7 +582,9 @@ const AdminBookings = () => {
           cancellation_reason: adminCancelReason || null,
           retain_supplementary_invoices: retainSupplementary,
           refund_amount:
-            bookingToAdminCancel.payment_status === 'paid' && adminCancelRefundAmount !== ''
+            ['paid', 'partially_paid'].includes(bookingToAdminCancel.payment_status)
+            && bookingToAdminCancel.stripe_payment_intent_id
+            && adminCancelRefundAmount !== ''
               ? Number(adminCancelRefundAmount)
               : null,
         },
@@ -1293,7 +1301,9 @@ const AdminBookings = () => {
               <input type="checkbox" checked={retainSupplementary} onChange={(event) => setRetainSupplementary(event.target.checked)} />
               {' '}Maintenir explicitement les factures complémentaires malgré l’annulation. Sinon, émettre leurs avoirs avant de confirmer. Le remboursement ci-dessous concerne uniquement la course initiale.
             </label>}
-            {cancellationAction === 'approve' && selectedBooking?.payment_status === 'paid' && (
+            {cancellationAction === 'approve'
+              && ['paid', 'partially_paid'].includes(selectedBooking?.payment_status)
+              && selectedBooking?.stripe_payment_intent_id && (
               <div>
                 <p className="text-sm text-[#A1A1AA] mb-2">Montant remboursé (€)</p>
                 <p className="text-xs text-[#71717A] mb-2">Laisser vide pour rembourser la totalité.</p>
@@ -1343,7 +1353,8 @@ const AdminBookings = () => {
                 placeholder="Ex: manque de chauffeurs disponibles"
               />
             </div>
-            {bookingToAdminCancel?.payment_status === 'paid' && (
+            {['paid', 'partially_paid'].includes(bookingToAdminCancel?.payment_status)
+              && bookingToAdminCancel?.stripe_payment_intent_id && (
               <div>
                 <p className="text-sm text-[#A1A1AA] mb-2">Montant remboursé (€)</p>
                 <p className="text-xs text-[#71717A] mb-2">Laisser vide pour rembourser la totalité.</p>

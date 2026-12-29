@@ -95,6 +95,20 @@ describe('BookingPaymentSuccess', () => {
       value: 0,
       currency: 'EUR',
     });
+    expect(window.gtag).toHaveBeenCalledWith('event', 'generate_lead', {
+      send_to: 'G-X58BT0BG10',
+      event_category: 'booking',
+      value: 120,
+      currency: 'EUR',
+      transaction_id: 'booking_1',
+    });
+    expect(window.gtag).toHaveBeenCalledWith('event', 'booking_confirmed', {
+      send_to: 'G-X58BT0BG10',
+      event_category: 'booking',
+      value: 120,
+      currency: 'EUR',
+      transaction_id: 'booking_1',
+    });
     expect(container.textContent).toContain('Référence BOOKIN');
     expect(container.textContent).not.toContain('booking_1');
     expect(container.textContent).toContain('120.00 € TTC');
@@ -133,7 +147,11 @@ describe('BookingPaymentSuccess', () => {
     expect(container.textContent).toContain('Paiement confirmé');
     expect(container.textContent).toContain('Acompte payé : 5.10 €');
     expect(container.textContent).toContain('Solde restant : 20.40 €');
-    expect(window.gtag).toHaveBeenCalledTimes(1);
+    expect(window.gtag.mock.calls.map((call) => call[1])).toEqual([
+      'conversion',
+      'generate_lead',
+      'booking_confirmed',
+    ]);
   });
 
   it('offers payment after guest confirmation without a Stripe session', async () => {
@@ -164,6 +182,61 @@ describe('BookingPaymentSuccess', () => {
     expect(container.textContent).toContain('TPE + acompte 20 %');
     expect(container.textContent).toContain('Payer sur facture');
     expect(container.textContent).not.toContain('Suivre ma réservation');
+    expect(window.gtag).not.toHaveBeenCalled();
+  });
+
+  it('tracks an invoice booking only once when the confirmation is refreshed', async () => {
+    mockSearchQuery = 'booking_id=invoice-1';
+    mockGetPublicBooking.mockResolvedValue({
+      id: 'invoice-1',
+      client_id: null,
+      client_name: 'Client Facture',
+      client_email: 'invoice@example.com',
+      pickup_address: 'Paris',
+      dropoff_address: 'CDG',
+      pickup_date: '23/12/2026',
+      pickup_time: '01:30',
+      passenger_count: 1,
+      estimated_price: 80,
+      payment_status: 'pending',
+      payment_method: 'invoice',
+    });
+
+    await act(async () => root.render(<BookingPaymentSuccess />));
+    await act(async () => Promise.resolve());
+    await act(async () => {
+      root.unmount();
+      root = createRoot(container);
+      root.render(<BookingPaymentSuccess />);
+    });
+    await act(async () => Promise.resolve());
+
+    expect(window.gtag.mock.calls.filter((call) => call[1] === 'booking_confirmed')).toHaveLength(1);
+    expect(window.gtag.mock.calls.filter((call) => call[1] === 'generate_lead')).toHaveLength(1);
+  });
+
+  it('does not track a cancelled invoice booking as confirmed', async () => {
+    mockSearchQuery = 'booking_id=cancelled-invoice';
+    mockGetPublicBooking.mockResolvedValue({
+      id: 'cancelled-invoice',
+      client_id: null,
+      client_name: 'Client Facture',
+      client_email: 'invoice@example.com',
+      pickup_address: 'Paris',
+      dropoff_address: 'CDG',
+      pickup_date: '23/12/2026',
+      pickup_time: '01:30',
+      passenger_count: 1,
+      estimated_price: 80,
+      payment_status: 'pending',
+      payment_method: 'invoice',
+      status: 'cancelled',
+    });
+
+    await act(async () => root.render(<BookingPaymentSuccess />));
+    await act(async () => Promise.resolve());
+
+    expect(window.gtag).not.toHaveBeenCalled();
   });
 
   it('shows and charges a 20% deposit for cash bookings', async () => {

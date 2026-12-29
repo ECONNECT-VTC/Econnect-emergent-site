@@ -49,7 +49,14 @@ class InMemoryBookingsCollection:
 
     async def find_one(self, query, projection=None):
         booking_id = query.get("id")
-        doc = self.docs.get(booking_id)
+        doc = self.docs.get(booking_id) if booking_id else next(
+            (
+                item
+                for item in self.docs.values()
+                if item.get("stripe_payment_intent_id") == query.get("stripe_payment_intent_id")
+            ),
+            None,
+        )
         if not doc:
             return None
         return dict(doc)
@@ -542,7 +549,10 @@ class TestStripeCheckoutFlow(unittest.IsolatedAsyncioTestCase):
              }) as create_refund:
             refund_trace = await server._refund_booking_payment(booking, None, "admin:1")
 
-        create_refund.assert_called_once_with(payment_intent="pi_full_1")
+        create_refund.assert_called_once_with(
+            payment_intent="pi_full_1",
+            idempotency_key="booking-refund-booking_refund_full-pi_full_1-10000",
+        )
         self.assertEqual(refund_trace["stripe_refund_id"], "re_full_1")
         self.assertEqual(refund_trace["refund_amount"], 100.0)
         self.assertEqual(refund_trace["refund_currency"], "EUR")
@@ -567,7 +577,11 @@ class TestStripeCheckoutFlow(unittest.IsolatedAsyncioTestCase):
              }) as create_refund:
             refund_trace = await server._refund_booking_payment(booking, 25.50, "admin_decision")
 
-        create_refund.assert_called_once_with(payment_intent="pi_partial_1", amount=2550)
+        create_refund.assert_called_once_with(
+            payment_intent="pi_partial_1",
+            amount=2550,
+            idempotency_key="booking-refund-booking_refund_partial-pi_partial_1-2550",
+        )
         self.assertEqual(refund_trace["refund_amount"], 25.5)
         self.assertEqual(refund_trace["refund_status"], "succeeded")
 
@@ -590,6 +604,34 @@ class TestStripeCheckoutFlow(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(zero_error.exception.status_code, 400)
         self.assertEqual(too_high_error.exception.status_code, 400)
         create_refund.assert_not_called()
+
+    async def test_refund_booking_payment_refunds_stripe_deposit_marked_partially_paid(self):
+        booking = {
+            "id": "booking_refund_deposit",
+            "payment_status": "partially_paid",
+            "stripe_payment_intent_id": "pi_deposit_1",
+            "paid_amount": 9.49,
+            "paid_currency": "EUR",
+            "estimated_price": 47.44,
+        }
+
+        with patch.object(server, "STRIPE_SECRET_KEY", "sk_test_123"), \
+             patch.object(server.stripe.Refund, "create", return_value={
+                 "id": "re_deposit_1",
+                 "status": "succeeded",
+                 "currency": "eur",
+                 "amount": 949,
+                 "created": 1710000000,
+             }) as create_refund:
+            refund_trace = await server._refund_booking_payment(booking, None, "admin:1")
+
+        create_refund.assert_called_once_with(
+            payment_intent="pi_deposit_1",
+            idempotency_key="booking-refund-booking_refund_deposit-pi_deposit_1-949",
+        )
+        self.assertEqual(refund_trace["stripe_refund_id"], "re_deposit_1")
+        self.assertEqual(refund_trace["refund_amount"], 9.49)
+        self.assertEqual(refund_trace["refund_status"], "succeeded")
 
     async def test_refund_booking_payment_is_idempotent_for_existing_refund(self):
         booking = {
@@ -672,6 +714,38 @@ class TestStripeCheckoutFlow(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response["status"], "cancelled")
         self.assertEqual(response["refund"]["refund_status"], "none")
         self.assertEqual(bookings.docs[booking_id]["status"], "cancelled")
+
+    async def test_stripe_refund_webhook_marks_partial_payment_refunded(self):
+        bookings = InMemoryBookingsCollection()
+        booking_id = "booking_external_refund"
+        await bookings.insert_one({
+            "id": booking_id,
+            "client_email": "client@test.com",
+            "payment_status": "partially_paid",
+            "stripe_payment_intent_id": "pi_external_deposit",
+            "paid_amount": 9.49,
+            "paid_currency": "EUR",
+            "estimated_price": 47.44,
+            "refund_status": None,
+        })
+        refund = {
+            "id": "re_external_deposit",
+            "payment_intent": "pi_external_deposit",
+            "status": "succeeded",
+            "amount": 949,
+            "currency": "eur",
+            "created": 1710000000,
+        }
+
+        with patch.object(server, "db", SimpleNamespace(bookings=bookings)), \
+             patch.object(server.stripe.Refund, "list", side_effect=server.stripe.error.StripeError("list unavailable")):
+            await server._handle_stripe_refund_webhook(refund)
+
+        stored = bookings.docs[booking_id]
+        self.assertEqual(stored["payment_status"], "refunded")
+        self.assertEqual(stored["refund_amount"], 9.49)
+        self.assertEqual(stored["stripe_refund_id"], "re_external_deposit")
+        self.assertEqual(stored["refund_initiated_by"], "stripe_webhook")
 
 
 if __name__ == "__main__":
