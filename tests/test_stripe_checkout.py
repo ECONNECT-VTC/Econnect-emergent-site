@@ -699,7 +699,10 @@ class TestStripeCheckoutFlow(unittest.IsolatedAsyncioTestCase):
             "created_at": server.datetime.now(server.timezone.utc),
             "assigned_at": None,
         })
-        fake_db = SimpleNamespace(bookings=bookings)
+        fake_db = SimpleNamespace(
+            bookings=bookings,
+            booking_status_history=SimpleNamespace(insert_one=AsyncMock()),
+        )
 
         with patch.object(server, "db", fake_db), \
              patch.object(server, "require_admin", AsyncMock(return_value={"id": "admin1", "role": "admin"})), \

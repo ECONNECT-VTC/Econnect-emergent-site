@@ -3,7 +3,7 @@ import sys
 import unittest
 from datetime import datetime, timezone
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 os.environ.setdefault("MONGO_URL", "mongodb://localhost:27017")
 os.environ.setdefault("DB_NAME", "test_db")
@@ -51,6 +51,58 @@ class _VehicleCategoriesCollection:
 
 
 class TestAdminRegressions(unittest.IsolatedAsyncioTestCase):
+    def test_booking_response_exposes_existing_attribution_fields(self):
+        booking = server.AdminBookingResponse(
+            id="booking-1",
+            client_name="Client",
+            client_email="client@example.com",
+            client_phone="0600000000",
+            pickup_address="Paris",
+            dropoff_address="Orly",
+            pickup_date="01/01/2030",
+            pickup_time="10:00",
+            transfer_type="simple",
+            status="DRAFT",
+            created_at=datetime(2030, 1, 1, tzinfo=timezone.utc),
+            source="ads_landing",
+            landing_page="paris",
+            landing_page_path="/vtc-paris",
+            booking_request_type="trajet",
+            utm_source="google",
+            utm_campaign="airport",
+            gclid="click-1",
+        )
+
+        self.assertEqual(booking.client_phone, "0600000000")
+        self.assertEqual(booking.source, "ads_landing")
+        self.assertEqual(booking.gclid, "click-1")
+
+    async def test_admin_booking_status_history_reads_existing_records(self):
+        now = datetime(2030, 1, 1, tzinfo=timezone.utc)
+        bookings = SimpleNamespace(find_one=AsyncMock(return_value={"id": "booking-1"}))
+        history = SimpleNamespace(find=Mock(return_value=_Cursor([{
+            "id": "history-1",
+            "course_id": "booking-1",
+            "from_status": "DRAFT",
+            "to_status": "QUOTE_SENT",
+            "changed_by": "admin-1",
+            "changed_at": now,
+        }])))
+
+        with patch.object(
+            server,
+            "db",
+            SimpleNamespace(bookings=bookings, booking_status_history=history),
+        ), patch.object(
+            server,
+            "require_admin",
+            AsyncMock(return_value={"id": "admin-1"}),
+        ):
+            result = await server.get_admin_booking_status_history("booking-1", object())
+
+        self.assertEqual(result[0]["to_status"], "QUOTE_SENT")
+        history.find.assert_called_once_with({"course_id": "booking-1"}, {"_id": 0})
+
     def test_normalize_driver_document_accepts_historical_shape(self):
         normalized = server.normalize_driver_document({
             "id": "driver-1",

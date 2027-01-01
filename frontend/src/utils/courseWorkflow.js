@@ -23,7 +23,7 @@ export const WORKFLOW_ORDER = [
 ];
 
 export const normalizeCourseStatus = (status) => {
-  if (!status) return status;
+  if (!status || String(status).toLowerCase() === 'none') return 'DRAFT';
   if (WORKFLOW_ORDER.includes(status)) return status;
   return LEGACY_TO_WORKFLOW[String(status).toLowerCase()] || status;
 };

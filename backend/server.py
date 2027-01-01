@@ -193,6 +193,8 @@ LEGACY_STATUS_MAP = {
 def normalize_booking_status(status: Optional[str]) -> Optional[str]:
     if status is None:
         return None
+    if str(status).strip().lower() in {"", "none", "null"}:
+        return "DRAFT"
     if status in BOOKING_STATUS_FLOW:
         return status
     return LEGACY_STATUS_MAP.get(str(status).lower(), status)
@@ -412,6 +414,16 @@ class BookingResponse(BaseModel):
     terms_accepted: bool = False
     terms_version: Optional[str] = None
     terms_accepted_at: Optional[datetime] = None
+
+
+class AdminBookingResponse(BookingResponse):
+    landing_page: Optional[str] = None
+    landing_page_path: Optional[str] = None
+    booking_request_type: Optional[str] = None
+    utm_source: Optional[str] = None
+    utm_campaign: Optional[str] = None
+    gclid: Optional[str] = None
+
 
 class BookingCheckoutCreate(BookingCreate):
     payment_method: Optional[str] = None
@@ -6767,6 +6779,9 @@ async def request_booking_cancellation(booking_id: str, payload: BookingCancelRe
     )
     if result.matched_count != 1:
         raise HTTPException(409, "La course a changé. Rechargez avant de réessayer.")
+    await log_booking_status_transition(
+        booking_id, booking.get("status"), "cancellation_requested", user.get("id")
+    )
     await _notify_admin_booking_alert(
         {**booking, "status": "cancellation_requested"},
         "client_cancellation",
@@ -7276,7 +7291,7 @@ async def get_admin_stats(request: Request):
         available_drivers=available_drivers
     )
 
-@api_router.get("/admin/bookings", response_model=List[BookingResponse])
+@api_router.get("/admin/bookings", response_model=List[AdminBookingResponse])
 async def get_all_bookings(request: Request, status: Optional[str] = None, include_unpaid_pending: bool = False):
     await require_admin(request)
 
@@ -7291,20 +7306,40 @@ async def get_all_bookings(request: Request, status: Optional[str] = None, inclu
         elif not normalized_status:
             query["status"] = {"$nin": ["DRAFT", "QUOTE_SENT"]}
 
-    bookings = await db.bookings.find(query, {"_id": 0}).sort("created_at", -1).to_list(500)
+    booking_count = await db.bookings.count_documents(query)
+    bookings = await db.bookings.find(query, {"_id": 0}).sort("created_at", -1).to_list(
+        max(1, booking_count)
+    )
     for booking in bookings:
-        booking["status"] = normalize_booking_status(booking.get("status"))
+        booking["status"] = normalize_booking_status(booking.get("status")) or "DRAFT"
         enrich_booking_payment_tracking(booking)
-    return [BookingResponse(**b) for b in bookings]
+    return [AdminBookingResponse(**b) for b in bookings]
 
-@api_router.get("/admin/bookings/{booking_id}", response_model=BookingResponse)
+@api_router.get("/admin/bookings/{booking_id}", response_model=AdminBookingResponse)
 async def get_admin_booking_detail(booking_id: str, request: Request):
     await require_admin(request)
     booking = await db.bookings.find_one({"id": booking_id}, {"_id": 0})
     if not booking or booking.get("admin_deleted_at"):
         raise HTTPException(status_code=404, detail="Réservation non trouvée")
+    booking["status"] = normalize_booking_status(booking.get("status")) or "DRAFT"
     enrich_booking_payment_tracking(booking)
-    return BookingResponse(**booking)
+    return AdminBookingResponse(**booking)
+
+
+@api_router.get("/admin/bookings/{booking_id}/status-history")
+async def get_admin_booking_status_history(booking_id: str, request: Request):
+    await require_admin(request)
+    booking = await db.bookings.find_one(
+        {"id": booking_id, "admin_deleted_at": {"$exists": False}},
+        {"_id": 0, "id": 1},
+    )
+    if not booking:
+        raise HTTPException(status_code=404, detail="Réservation non trouvée")
+    history = await db.booking_status_history.find(
+        {"course_id": booking_id},
+        {"_id": 0},
+    ).sort("changed_at", -1).to_list(200)
+    return history
 
 
 @api_router.delete("/admin/bookings/{booking_id}")
@@ -7404,6 +7439,9 @@ async def admin_assign_self(booking_id: str, request: Request, body: AdminAssign
     await db.bookings.update_one(
         {"id": booking_id, "admin_deleted_at": {"$exists": False}},
         {"$set": update_fields}
+    )
+    await log_booking_status_transition(
+        booking_id, booking.get("status"), "ASSIGNED", admin.get("id")
     )
     updated = await db.bookings.find_one({"id": booking_id}, {"_id": 0})
     await send_driver_assigned_to_client(updated, {
@@ -7667,7 +7705,7 @@ async def create_admin_booking(booking: AdminBookingCreate, request: Request):
 
 @api_router.put("/admin/bookings/{booking_id}/assign")
 async def assign_booking_to_driver(booking_id: str, assign_data: AssignBooking, request: Request):
-    await require_admin(request)
+    admin = await require_admin(request)
 
     booking = await db.bookings.find_one({"id": booking_id})
     if not booking or booking.get("admin_deleted_at"):
@@ -7711,6 +7749,9 @@ async def assign_booking_to_driver(booking_id: str, assign_data: AssignBooking, 
     )
     if result.matched_count != 1:
         raise HTTPException(409, "La course ou son affectation a changé. Actualisez la liste.")
+    await log_booking_status_transition(
+        booking_id, booking.get("status"), "ASSIGNED", admin.get("id")
+    )
     updated_booking = {**booking, **update_fields}
     try:
         settings = await get_commission_settings()
@@ -8187,6 +8228,9 @@ async def handle_booking_cancellation(booking_id: str, payload: BookingCancellat
         )
         if result.matched_count != 1:
             raise HTTPException(409, "La course a changé. Vérifiez le statut du remboursement avant de réessayer.")
+        await log_booking_status_transition(
+            booking_id, booking.get("status"), "cancelled", admin.get("id")
+        )
         if refund_trace.get("refund_status") == "succeeded":
             try:
                 await send_refund_confirmation_to_client(booking, refund_trace)
@@ -8225,6 +8269,9 @@ async def handle_booking_cancellation(booking_id: str, payload: BookingCancellat
             "refund_currency": None,
             "refund_initiated_by": None
         }}
+    )
+    await log_booking_status_transition(
+        booking_id, booking.get("status"), fallback_status, admin.get("id")
     )
     return {"message": "Annulation refusée", "status": fallback_status}
 
@@ -8279,6 +8326,9 @@ async def cancel_booking_admin(booking_id: str, payload: AdminCancellationReques
     )
     if result.matched_count != 1:
         raise HTTPException(409, "La course a changé. Vérifiez le statut du remboursement avant de réessayer.")
+    await log_booking_status_transition(
+        booking_id, booking.get("status"), "cancelled", admin.get("id")
+    )
 
     if refund_trace.get("refund_status") == "succeeded":
         try:

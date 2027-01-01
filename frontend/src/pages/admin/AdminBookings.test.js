@@ -149,6 +149,8 @@ describe('AdminBookings', () => {
     axios.get.mockReset();
     axios.post.mockReset();
     axios.put.mockReset();
+    axios.patch.mockReset();
+    axios.delete.mockReset();
     fetchDrivingRoute.mockReset();
     reverseAddress.mockReset();
   });
@@ -176,8 +178,9 @@ describe('AdminBookings', () => {
     await act(async () => root.render(<AdminBookings />));
     expect(container.querySelector('[data-testid="assign-btn-started"]')).toBeNull();
     expect(container.querySelector('[data-testid="assign-btn-self"]')).toBeNull();
+    await act(async () => findButton('Détail').click());
     const replace = container.querySelector('[data-testid="assign-btn-replace-me"]');
-    expect(replace.textContent).toContain('Remplacer le chauffeur');
+    expect(replace.textContent).toContain('Affecter un chauffeur');
     await act(async () => replace.click());
     expect(container.querySelector('[data-value="old"]')).toBeNull();
     expect(container.querySelector('[data-value="busy"]')).toBeNull();
@@ -249,7 +252,8 @@ describe('AdminBookings', () => {
     axios.put.mockResolvedValue({ data: {} });
     fetchDrivingRoute.mockResolvedValue(route);
     await act(async () => root.render(<AdminBookings />));
-    await act(async () => findButton('Modifier').click());
+    await act(async () => findButton('Détail').click());
+    await act(async () => findButton('Modifier / paiement').click());
     expect(mockMaps['admin-edit'].valid).toBe(true);
     await act(async () => findButton('Enregistrer les modifications').click());
     expect(axios.put).toHaveBeenCalledWith('http://api.test/api/admin/bookings/booking-edit', expect.objectContaining({
@@ -258,6 +262,37 @@ describe('AdminBookings', () => {
     }), expect.any(Object));
     await act(async () => mockMaps['admin-edit'].changeAddress('pickup', 'Orly'));
     expect(findButton('Enregistrer les modifications').disabled).toBe(true);
+  });
+
+  it('preserves refunded payment tracking when editing unrelated booking fields', async () => {
+    axios.get.mockImplementation((url) => Promise.resolve({
+      data: url.includes('/api/admin/bookings') ? [{
+        id: 'booking-refunded',
+        client_name: 'Client Remboursé',
+        status: 'cancelled',
+        payment_status: 'refunded',
+        refund_amount: 50,
+        stripe_refund_id: 're_1',
+        pickup_address: 'Paris',
+        dropoff_address: 'CDG',
+        pickup_lat: 48.85,
+        pickup_lng: 2.35,
+        dropoff_lat: 49.01,
+        dropoff_lng: 2.55,
+      }] : [],
+    }));
+    axios.put.mockResolvedValue({ data: {} });
+    fetchDrivingRoute.mockResolvedValue(route);
+
+    await act(async () => root.render(<AdminBookings />));
+    await act(async () => findButton('Détail').click());
+    await act(async () => findButton('Modifier / paiement').click());
+    expect(container.textContent).toContain('Le statut de paiement actuel est conservé');
+    await act(async () => findButton('Enregistrer les modifications').click());
+
+    const payload = axios.put.mock.calls.find((call) => call[0].includes('/booking-refunded'))[1];
+    expect(payload).not.toHaveProperty('payment_status');
+    expect(payload).not.toHaveProperty('payment_method');
   });
 
   it('keeps reservations visible when a secondary endpoint fails', async () => {
@@ -301,8 +336,9 @@ describe('AdminBookings', () => {
     expect(container.textContent).toContain('Drivers endpoint failed');
     expect(container.textContent).toContain('Paris');
     expect(container.textContent).toContain('Lyon');
-    expect(container.textContent).toContain('Passagers : 3');
-    expect(container.textContent).toContain('Sièges bébé : 2');
+    await act(async () => findButton('Détail').click());
+    expect(container.textContent).toContain('3 passager(s)');
+    expect(container.textContent).toContain('2 siège(s) bébé');
   });
 
   it('shows the payment received button and remaining balance for completed unpaid bookings', async () => {
@@ -339,8 +375,9 @@ describe('AdminBookings', () => {
     });
 
     expect(container.textContent).toContain('Paiement partiel');
-    expect(container.textContent).toContain('Reçu client: 40.00 €');
-    expect(container.textContent).toContain('Reste à payer: 80.00 €');
+    await act(async () => findButton('Détail').click());
+    expect(container.textContent).toContain('40.00 €');
+    expect(container.textContent).toContain('80.00 €');
     expect(container.querySelector('[data-testid="payment-received-btn-booking-2"]')).not.toBeNull();
   });
 
@@ -391,5 +428,57 @@ describe('AdminBookings', () => {
 
     expect(container.textContent).toContain('Client Partiel');
     expect(container.textContent).not.toContain('Client Soldé');
+  });
+
+  it('uses the general course status route from the detail drawer', async () => {
+    axios.get.mockImplementation((url) => Promise.resolve({
+      data: url.endsWith('/admin/bookings') ? [{
+        id: 'booking-status',
+        client_name: 'Client Statut',
+        pickup_date: '24/09/2026',
+        pickup_time: '10:00',
+        pickup_address: 'Paris',
+        dropoff_address: 'CDG',
+        status: 'ASSIGNED',
+        payment_status: 'pending',
+        fulfilled_by_admin: true,
+      }] : [],
+    }));
+    axios.patch.mockResolvedValue({ data: {} });
+
+    await act(async () => root.render(<AdminBookings />));
+    await act(async () => findButton('Détail').click());
+    await act(async () => findButton('Démarrer la course').click());
+
+    expect(axios.patch).toHaveBeenCalledWith(
+      'http://api.test/api/courses/booking-status/status',
+      { status: 'IN_PROGRESS' },
+      { withCredentials: true },
+    );
+  });
+
+  it('closes the detail drawer after deleting the booking from the list', async () => {
+    axios.get.mockImplementation((url) => Promise.resolve({
+      data: url.endsWith('/admin/bookings') ? [{
+        id: 'booking-delete',
+        client_name: 'Client Suppression',
+        pickup_date: '24/09/2026',
+        pickup_time: '10:00',
+        pickup_address: 'Paris',
+        dropoff_address: 'CDG',
+        status: 'DRAFT',
+        payment_status: 'pending',
+      }] : [],
+    }));
+    axios.delete.mockResolvedValue({ data: { message: 'Supprimée' } });
+    jest.spyOn(window, 'confirm').mockReturnValue(true);
+
+    await act(async () => root.render(<AdminBookings />));
+    await act(async () => findButton('Détail').click());
+    expect(container.textContent).toContain('Réservation#BOOKIN');
+    await act(async () => findButton('Supprimer de la liste').click());
+    await act(async () => Promise.resolve());
+
+    expect(container.textContent).not.toContain('Réservation#BOOKIN');
   });
 });

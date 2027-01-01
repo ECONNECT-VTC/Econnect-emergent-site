@@ -79,6 +79,7 @@ class TestBookingOperations(unittest.IsolatedAsyncioTestCase):
         )
         self.db = SimpleNamespace(
             bookings=self.bookings, charge_drafts=MemoryCollection(),
+            booking_status_history=SimpleNamespace(insert_one=AsyncMock()),
             operational_settings=SimpleNamespace(find_one=AsyncMock(return_value={
                 "rules": waiting()["rules"],
             })),

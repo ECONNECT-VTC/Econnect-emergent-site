@@ -38,10 +38,13 @@ class TestDriverEmails(unittest.IsolatedAsyncioTestCase):
             update_one=AsyncMock(return_value=SimpleNamespace(matched_count=1, modified_count=1)),
         )
         self.users = SimpleNamespace(find_one=AsyncMock(return_value=self.driver))
+        self.booking_status_history = SimpleNamespace(insert_one=AsyncMock())
         self.settings = {"commission_rate": 0.1, "tva_commission_rate": 0.2}
         self.payloads = []
         patches = (
-            patch.object(server, "db", SimpleNamespace(bookings=self.bookings, users=self.users)),
+            patch.object(server, "db", SimpleNamespace(
+                bookings=self.bookings, users=self.users, booking_status_history=self.booking_status_history
+            )),
             patch.object(server, "get_commission_settings", AsyncMock(return_value=self.settings)),
             patch.object(server, "generate_and_store_document", AsyncMock(return_value=(b"%PDF-test", {}))),
             patch.dict(os.environ, {
@@ -104,11 +107,17 @@ class TestDriverEmails(unittest.IsolatedAsyncioTestCase):
     async def test_normal_assignment_hook_preserves_driver_email(self):
         self.booking["status"] = "QUOTE_ACCEPTED"
         self.bookings.find_one.return_value = self.booking
-        with patch.object(server, "require_admin", AsyncMock()):
+        with patch.object(server, "require_admin", AsyncMock(return_value={"id": "admin-1"})):
             await server.assign_booking_to_driver(
                 self.booking["id"], server.AssignBooking(driver_id="driver-1"),
                 SimpleNamespace(base_url="https://example.com/"),
             )
+        self.booking_status_history.insert_one.assert_awaited_once()
+        history = self.booking_status_history.insert_one.await_args.args[0]
+        self.assertEqual(
+            (history["course_id"], history["from_status"], history["to_status"], history["changed_by"]),
+            (self.booking["id"], "QUOTE_ACCEPTED", "ASSIGNED", "admin-1"),
+        )
         self.assertEqual(len(self.payloads), 2)
         self.assertEqual(self.payloads[0]["to"], [{"email": "guest@example.com"}])
         self.assertEqual(self.payloads[0]["template_id"], 4001)
@@ -129,12 +138,13 @@ class TestDriverEmails(unittest.IsolatedAsyncioTestCase):
             client_driver_notified_driver_id="old", payment_status="partially_paid", paid_amount=16,
         )
         self.bookings.find_one.return_value = self.booking
-        with patch.object(server, "require_admin", AsyncMock()):
+        with patch.object(server, "require_admin", AsyncMock(return_value={"id": "admin-1"})):
             response = await server.assign_booking_to_driver(
                 self.booking["id"], server.AssignBooking(driver_id="driver-1", expected_driver_id="old"),
                 SimpleNamespace(base_url="https://example.com/"),
             )
         self.assertEqual(response["driver_name"], self.driver["name"])
+        self.booking_status_history.insert_one.assert_not_awaited()
         query, update = self.bookings.update_one.await_args_list[0].args
         self.assertEqual(query, {
             "id": self.booking["id"], "status": "ASSIGNED", "driver_id": "old", "waiting": None,
@@ -240,6 +250,11 @@ class TestDriverEmails(unittest.IsolatedAsyncioTestCase):
                         booking["id"], object(),
                         server.AdminAssignSelfRequest(vehicle_id="fleet-1", driver_display_name="Oumar"),
                     )
+                history = self.booking_status_history.insert_one.await_args.args[0]
+                self.assertEqual(
+                    (history["course_id"], history["from_status"], history["to_status"], history["changed_by"]),
+                    (booking["id"], "QUOTE_ACCEPTED", "ASSIGNED", admin["id"]),
+                )
                 payload = self.payloads[-1]
                 if template:
                     self.assertEqual(payload["template_id"], int(template))
