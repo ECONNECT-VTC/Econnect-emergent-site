@@ -34,6 +34,7 @@ import DriverDashboard from '@/pages/driver/DriverDashboard';
 import DriverEarnings from '@/pages/driver/DriverEarnings';
 import DriverInvoiceSection from '@/pages/driver/DriverInvoiceSection';
 import MobileActionBar from '@/components/MobileActionBar';
+import AnalyticsPageViews from '@/components/AnalyticsPageViews';
 import './App.css';
 
 const VALID_LANGS = ['fr', 'en', 'es', 'de', 'it', 'pt', 'nl', 'ru', 'pl', 'ja', 'ko', 'zh', 'ar'];
@@ -275,6 +276,7 @@ function LanguageWrapper({ children }) {
 function App() {
   return (
     <BrowserRouter>
+      <AnalyticsPageViews />
       <Routes>
         <Route path="/" element={<Navigate to={defaultLangPath} replace />} />
         <Route path="/vtc-paris" element={<LanguageWrapper><AdsLandingPage variant="paris" /></LanguageWrapper>} />

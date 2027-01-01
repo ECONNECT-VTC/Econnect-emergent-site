@@ -17,6 +17,7 @@ import {
 
 describe('trackBookingConversion', () => {
   beforeEach(() => {
+    window.history.replaceState({}, '', '/fr');
     window.sessionStorage.clear();
     window.gtag = jest.fn();
   });
@@ -37,6 +38,15 @@ describe('trackBookingConversion', () => {
     expect(window.gtag).not.toHaveBeenCalled();
   });
 
+  it('does not send Ads conversions or GA4 events from internal routes', () => {
+    window.history.replaceState({}, '', '/fr/%63lient/bookings/booking-1');
+
+    expect(trackBookingConversion('booking-1')).toBe(false);
+    expect(trackFormStart()).toBe(false);
+    expect(trackBookingClick('quote')).toBe(false);
+    expect(window.gtag).not.toHaveBeenCalled();
+  });
+
   it('tracks contact clicks separately from lead conversions', () => {
     expect(trackWhatsAppClick('hero')).toBe(true);
     expect(trackPhoneClick('bottom_bar')).toBe(true);
@@ -54,16 +64,22 @@ describe('trackBookingConversion', () => {
     });
   });
 
-  it('does not mark the booking as tracked when gtag is unavailable', () => {
+  it('initializes the public tracker and records the conversion when gtag is unavailable', () => {
     window.gtag = undefined;
 
-    expect(trackBookingConversion('booking-2')).toBe(false);
-    expect(window.sessionStorage.getItem('booking_conversion_tracked_booking-2')).toBeNull();
+    expect(trackBookingConversion('booking-2')).toBe(true);
+    expect(window.sessionStorage.getItem('booking_conversion_tracked_booking-2')).toBe('1');
+    expect(window.dataLayer).toContainEqual(['event', 'conversion', {
+      send_to: 'AW-18623453589/lFqDCNnRgckdEJWzrbBF',
+      value: 0,
+      currency: 'EUR',
+    }]);
   });
 });
 
 describe('GA4 booking funnel', () => {
   beforeEach(() => {
+    window.history.replaceState({}, '', '/fr');
     window.sessionStorage.clear();
     window.gtag = jest.fn();
   });

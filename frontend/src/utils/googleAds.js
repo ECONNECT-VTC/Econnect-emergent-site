@@ -1,5 +1,10 @@
+import {
+  GA4_MEASUREMENT_ID,
+  initializePublicAnalytics,
+  isPublicAnalyticsPath,
+} from '@/utils/analytics';
+
 const GOOGLE_ADS_BOOKING_CONVERSION = 'AW-18623453589/lFqDCNnRgckdEJWzrbBF';
-const GA4_MEASUREMENT_ID = 'G-X58BT0BG10';
 const GA4_EVENT_STORAGE_PREFIX = 'ga4_funnel_tracked_';
 const trackedGa4Events = new Set();
 
@@ -20,8 +25,11 @@ const rememberTrackedEvent = (storageKey) => {
 };
 
 const trackGa4Event = (eventName, parameters = {}, dedupeKey = eventName) => {
-  if (typeof window === 'undefined') {
+  if (typeof window === 'undefined' || !isPublicAnalyticsPath(window.location.pathname)) {
     return false;
+  }
+  if (typeof window.gtag !== 'function' && !Array.isArray(window.dataLayer)) {
+    initializePublicAnalytics(window.location.pathname);
   }
 
   const storageKey = `${GA4_EVENT_STORAGE_PREFIX}${eventName}_${dedupeKey}`;
@@ -154,9 +162,15 @@ export const trackQuoteError = (reason) => {
 };
 
 export const trackBookingConversion = (bookingId) => {
-  if (!bookingId || typeof window === 'undefined' || typeof window.gtag !== 'function') {
+  if (
+    !bookingId
+    || typeof window === 'undefined'
+    || !isPublicAnalyticsPath(window.location.pathname)
+  ) {
     return false;
   }
+  if (typeof window.gtag !== 'function') initializePublicAnalytics(window.location.pathname);
+  if (typeof window.gtag !== 'function') return false;
 
   const storageKey = `booking_conversion_tracked_${bookingId}`;
   try {
