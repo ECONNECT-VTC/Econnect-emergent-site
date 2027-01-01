@@ -45,7 +45,7 @@ describe('invoice summaries', () => {
     expect(result.error).toBe('');
   });
 
-  it('keeps documents available when the financial summary endpoint fails', async () => {
+  it('keeps documents and fallback totals without showing an error when stats fail', async () => {
     axios.get.mockImplementation((url) => url.endsWith('/stats')
       ? Promise.reject(new Error('stats unavailable'))
       : Promise.resolve({ data: [{ id: 'one', price_ttc: 10, commission_ttc: 1, driver_earning: 9 }] }));
@@ -58,7 +58,7 @@ describe('invoice summaries', () => {
     expect(result.bookings).toHaveLength(1);
     expect(result.stats).toEqual({ totalClient: 10, totalCommission: 1, totalDriver: 9, count: 1 });
     expect(result.loading).toBe(false);
-    expect(result.error).toContain('documents restent accessibles');
+    expect(result.error).toBe('');
   });
 
   it('does not wait for a slow summary before exposing available documents', async () => {
@@ -174,7 +174,7 @@ describe('invoice summaries', () => {
     expect(result.error).toBe('Erreur lors du chargement des factures');
   });
 
-  it('rejects blank summary values and ignores invalid fallback amounts', async () => {
+  it('rejects blank summary values and quietly uses valid fallback amounts', async () => {
     axios.get.mockImplementation((url) => Promise.resolve({ data: url.endsWith('/stats')
       ? { total_revenue_ttc: '', total_commission_ttc: null, total_driver_earnings: ' ', completed_bookings_count: false }
       : [
@@ -189,7 +189,7 @@ describe('invoice summaries', () => {
     await act(async () => Promise.resolve());
     const result = JSON.parse(container.textContent);
     expect(result.stats).toEqual({ totalClient: 10, totalCommission: 1, totalDriver: 9, count: 2 });
-    expect(result.error).toContain('documents restent accessibles');
+    expect(result.error).toBe('');
   });
 
   it('adds only the net supplementary driver share to the initial course earnings', async () => {
