@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import axios from 'axios';
 import PassengerSummary from '@/components/PassengerSummary';
 import { ArriveButton, WaitingTimer, RouteChangeNotice } from '@/components/BookingOperations';
+import BookingComments from '@/components/BookingComments';
 import { useAuth } from '@/contexts/AuthContext';
 import API_URL from '@/config';
 import { getCategoryDisplayName } from '@/utils/vehicleCategories';
@@ -293,6 +294,8 @@ const BookingDetail = () => {
               )}
             </div>
           </div>
+
+          {userRole !== 'admin' && <BookingComments bookingId={booking.id} />}
         </div>
 
         {/* Sidebar */}
