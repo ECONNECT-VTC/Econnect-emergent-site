@@ -51,9 +51,6 @@ export const useInvoices = () => {
           completed_bookings_count: finiteMetric(totals?.completed_bookings_count),
         };
         if (!Object.values(normalized).every(Number.isFinite)) {
-          if (!documentsFailed) {
-            setError('La synthèse financière est indisponible ; les documents restent accessibles.');
-          }
           return;
         }
         financialApplied = true;
@@ -67,9 +64,6 @@ export const useInvoices = () => {
       },
       () => {
         if (requestGeneration.current !== generation) return;
-        if (!documentsFailed) {
-          setError('La synthèse financière est indisponible ; les documents restent accessibles.');
-        }
       },
     );
     try {
