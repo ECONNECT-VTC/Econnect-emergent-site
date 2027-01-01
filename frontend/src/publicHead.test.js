@@ -9,5 +9,7 @@ describe('public head configuration', () => {
     expect(indexHtml).toContain('name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"');
     expect(indexHtml).toContain('name="theme-color" content="#D4AF37"');
     expect(indexHtml).toContain('rel="icon" type="image/svg+xml" href="%PUBLIC_URL%/favicon.svg"');
+    expect(indexHtml).toContain('gtag("config", "G-X58BT0BG10", { send_page_view: false })');
+    expect(indexHtml).toContain('gtag("config", "AW-18623453589", { send_page_view: false })');
   });
 });

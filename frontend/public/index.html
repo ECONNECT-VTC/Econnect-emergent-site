@@ -31,16 +31,16 @@
         -->
         <title>Econnect VTC</title>
         <script>window.addEventListener("error",function(e){if(e.error instanceof DOMException&&e.error.name==="DataCloneError"&&e.message&&e.message.includes("PerformanceServerTiming")){e.stopImmediatePropagation();e.preventDefault()}},true);</script>
-        <!-- Google Analytics -->
+        <!-- React tracks page views so private routes are excluded during SPA navigation. -->
         <script async src="https://www.googletagmanager.com/gtag/js?id=G-X58BT0BG10"></script>
         <script>
             window.dataLayer = window.dataLayer || [];
-            function gtag() {
-                dataLayer.push(arguments);
-            }
+            window.gtag = window.gtag || function gtag() {
+                window.dataLayer.push(arguments);
+            };
             gtag("js", new Date());
-            gtag("config", "G-X58BT0BG10");
-            gtag("config", "AW-18623453589");
+            gtag("config", "G-X58BT0BG10", { send_page_view: false });
+            gtag("config", "AW-18623453589", { send_page_view: false });
         </script>
     </head>
     <body>
