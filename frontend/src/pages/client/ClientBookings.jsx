@@ -231,29 +231,28 @@ const ClientBookings = () => {
   };
 
   const renderBookingActions = (booking) => (
-    <div className="space-y-2">
+    <div className="space-y-2.5">
       {isInitialPaymentPending(booking) && (
-        <div className="max-w-xs text-xs">
+        <div className="rounded-lg border border-[#D4AF37]/25 bg-[#D4AF37]/5 px-3 py-2 text-xs">
           <p className="font-medium text-[#F3D67A]">{dt('bookingAwaitingDeposit')}</p>
-          <p className="mt-1 text-[#C7B588]">
+          <p className="mt-1 leading-5 text-[#C7B588]">
             {getInitialPaymentAmount(booking) != null
               ? `${getInitialPaymentAmount(booking).toFixed(2)} € ${dt('paymentDueNow')}`
               : dt('paymentDueNow')}
+            {['cash', 'virement'].includes(normalizePaymentMethod(booking.payment_method))
+              && Number.isFinite(Number(booking.estimated_price))
+              && <span className="mt-1 block text-[#A1A1AA]">
+                {(Number(booking.estimated_price) - getInitialPaymentAmount(booking)).toFixed(2)} € {dt('remainingAfterDeposit')}
+              </span>}
           </p>
-          {['cash', 'virement'].includes(normalizePaymentMethod(booking.payment_method))
-            && Number.isFinite(Number(booking.estimated_price)) && (
-              <p className="mt-1 text-[#A1A1AA]">
-                {`${(Number(booking.estimated_price) - getInitialPaymentAmount(booking)).toFixed(2)} € ${dt('remainingAfterDeposit')}`}
-              </p>
-            )}
         </div>
       )}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {isInitialPaymentPending(booking) && (
           <Button
             onClick={() => finalizePayment(booking)}
             disabled={paymentSubmittingId === booking.id}
-            className="h-8 bg-[#D4AF37] px-3 text-xs text-[#0A0A0A] hover:bg-[#F0C74A]"
+            className="h-auto min-h-9 w-full px-3 py-2 text-xs leading-tight [white-space:normal] bg-[#D4AF37] text-[#0A0A0A] hover:bg-[#F0C74A]"
           >
             {paymentSubmittingId === booking.id ? dt('openingPayment') : dt('finalizePayment')}
           </Button>
@@ -263,7 +262,7 @@ const ClientBookings = () => {
             <Button
               onClick={() => openEditDialog(booking)}
               variant="outline"
-              className="h-8 border-[#D4AF37] px-3 text-xs text-[#D4AF37] hover:bg-[#D4AF37]/10"
+              className="h-auto min-h-9 w-full border-[#D4AF37] px-3 py-2 text-xs leading-tight [white-space:normal] text-[#D4AF37] hover:bg-[#D4AF37]/10"
             >
               {dt('edit')}
             </Button>
@@ -276,7 +275,7 @@ const ClientBookings = () => {
               setDialogOpen(true);
             }}
             variant="outline"
-            className="h-8 border-red-500/50 px-3 text-xs text-red-400 hover:bg-red-500/10"
+            className="h-auto min-h-9 w-full border-red-500/50 px-3 py-2 text-xs leading-tight [white-space:normal] text-red-400 hover:bg-red-500/10"
           >
             {dt('requestCancellation')}
           </Button>
@@ -289,14 +288,14 @@ const ClientBookings = () => {
               booking.has_issued_invoice ? 'INVOICED' : booking.status,
             )}
             variant="outline"
-            className="h-8 border-green-500/50 px-3 text-xs text-green-400 hover:bg-green-500/10"
+            className="h-auto min-h-9 w-full border-green-500/50 px-3 py-2 text-xs leading-tight [white-space:normal] text-green-400 hover:bg-green-500/10"
           >
             <DownloadSimple size={14} className="mr-1" />{dt('downloadInvoice')}
           </Button>
         )}
         <Link
           to={`/${lang}/client/bookings/${booking.id}`}
-          className="inline-flex h-8 items-center rounded-md border border-white/15 px-3 text-xs text-[#CFCFCF] transition-colors hover:border-[#D4AF37]/50 hover:text-[#D4AF37]"
+          className="inline-flex min-h-9 w-full items-center justify-center rounded-md border border-white/15 px-3 py-2 text-center text-xs leading-tight text-[#CFCFCF] transition-colors hover:border-[#D4AF37]/50 hover:text-[#D4AF37]"
         >
           {dt('viewDetail')}
         </Link>
@@ -348,33 +347,33 @@ const ClientBookings = () => {
       ) : (
         <div className="dashboard-booking-card overflow-hidden rounded-xl border border-white/10 bg-[#111]">
           <div className="hidden overflow-x-auto md:block">
-            <table className="w-full border-collapse text-left text-xs">
+            <table className="w-full min-w-[1080px] table-fixed border-collapse text-left text-xs">
               <thead className="bg-[#1A1A1A] text-[#A1A1AA]">
                 <tr>
-                  <th className="whitespace-nowrap px-3 py-3 font-medium">{tableLabel('dateTime')}</th>
-                  <th className="px-3 py-3 font-medium">{dt('trip')}</th>
-                  <th className="px-3 py-3 font-medium">{dt('driver')}</th>
-                  <th className="whitespace-nowrap px-3 py-3 font-medium">{tableLabel('price')}</th>
-                  <th className="px-3 py-3 font-medium">{dt('status')}</th>
-                  <th className="px-3 py-3 font-medium">{tableLabel('payment')}</th>
-                  <th className="px-3 py-3 font-medium">{tableLabel('actions')}</th>
+                  <th className="w-[10%] px-3 py-3 font-medium">{tableLabel('dateTime')}</th>
+                  <th className="w-[17%] px-3 py-3 font-medium">{dt('trip')}</th>
+                  <th className="w-[12%] px-3 py-3 font-medium">{dt('driver')}</th>
+                  <th className="w-[8%] px-3 py-3 font-medium">{tableLabel('price')}</th>
+                  <th className="w-[12%] px-3 py-3 font-medium">{dt('status')}</th>
+                  <th className="w-[12%] px-3 py-3 font-medium">{tableLabel('payment')}</th>
+                  <th className="w-[29%] px-3 py-3 font-medium">{tableLabel('actions')}</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredBookings.map((booking) => (
-                  <tr key={booking.id} className="border-t border-white/5 transition hover:bg-white/[0.035]">
-                    <td className="whitespace-nowrap px-3 py-4">
+                  <tr key={booking.id} className="border-t border-white/5 align-top transition hover:bg-white/[0.035]">
+                    <td className="px-3 py-4">
                       <p className="font-medium text-white">{booking.pickup_date || '—'}</p>
                       <p className="text-[#A1A1AA]">{booking.pickup_time || '—'}</p>
                     </td>
-                    <td className="max-w-64 px-3 py-4 text-[#CFCFCF]">
+                    <td className="px-3 py-4 text-[#CFCFCF]">
                       <p title={`${booking.pickup_address || ''} → ${booking.dropoff_address || ''}`}>
                         {cityFromAddress(booking.pickup_address)} → {cityFromAddress(booking.dropoff_address)}
                       </p>
                       {booking.distance_km != null && !Number.isNaN(Number(booking.distance_km))
                         && <p className="mt-1 text-[#A1A1AA]">{Number(booking.distance_km).toFixed(1)} km</p>}
                     </td>
-                    <td className="whitespace-nowrap px-3 py-4 text-[#F3D67A]">
+                    <td className="break-words px-3 py-4 text-[#F3D67A]">
                       {getClientFacingDriverName(booking)}
                     </td>
                     <td className="whitespace-nowrap px-3 py-4 font-medium text-[#F3D67A]">
@@ -382,7 +381,7 @@ const ClientBookings = () => {
                     </td>
                     <td className="px-3 py-4">{getStatusBadge(booking)}</td>
                     <td className="px-3 py-4">{getPaymentBadge(booking.payment_status) || '—'}</td>
-                    <td className="min-w-56 px-3 py-4">{renderBookingActions(booking)}</td>
+                    <td className="px-3 py-4">{renderBookingActions(booking)}</td>
                   </tr>
                 ))}
               </tbody>
