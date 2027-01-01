@@ -612,9 +612,12 @@ class TestTemplateSelectionForBusinessFlows(unittest.IsolatedAsyncioTestCase):
             update_one=AsyncMock(return_value=SimpleNamespace(matched_count=1, modified_count=1)),
         )
         users = SimpleNamespace(find_one=AsyncMock(return_value=driver))
+        booking_status_history = SimpleNamespace(insert_one=AsyncMock())
 
-        with patch.object(server, "db", SimpleNamespace(bookings=bookings, users=users)), patch.object(
-            server, "require_admin", AsyncMock()
+        with patch.object(server, "db", SimpleNamespace(
+            bookings=bookings, users=users, booking_status_history=booking_status_history
+        )), patch.object(
+            server, "require_admin", AsyncMock(return_value={"id": "admin-1"})
         ), patch.object(server, "get_commission_settings", AsyncMock(return_value={})), patch.object(
             server, "generate_and_store_document", AsyncMock()
         ), patch.object(server, "send_notification_email", AsyncMock(return_value=True)) as send_email:
@@ -625,6 +628,7 @@ class TestTemplateSelectionForBusinessFlows(unittest.IsolatedAsyncioTestCase):
             )
 
         users.find_one.assert_awaited_once()
+        booking_status_history.insert_one.assert_awaited_once()
         self.assertEqual(send_email.await_args.args[0], driver["email"])
         html_content = send_email.await_args.args[2]
         self.assertIn(booking["client_name"], html_content)
