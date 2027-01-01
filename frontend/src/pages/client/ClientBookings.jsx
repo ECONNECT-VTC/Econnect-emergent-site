@@ -204,12 +204,27 @@ const ClientBookings = () => {
   };
 
   return (
-    <div className="bg-[#0A0A0A] text-white min-h-full">
+    <div className="dashboard-bookings-page bg-[#0A0A0A] text-white min-h-full">
       {error && <div className="mb-4 bg-red-500/10 border border-red-500/50 text-red-400 px-4 py-2 rounded-lg text-sm">{error}</div>}
 
-      <div className="flex flex-wrap gap-2 mb-6">
+      <section className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label={dt('bookings')}>
+        {[
+          [dt('all'), bookings.length, 'text-[#D4AF37]'],
+          [dt('pendingPayment'), bookings.filter(isAwaitingPaymentBooking).length, 'text-amber-400'],
+          [dt('inProgress'), bookings.filter((booking) => statusEquals(booking.status, 'IN_PROGRESS')).length, 'text-purple-400'],
+          [dt('completed'), bookings.filter((booking) => statusEquals(booking.status, 'COMPLETED')).length, 'text-green-400'],
+        ].map(([label, count, color]) => (
+          <div key={label} className="dashboard-booking-card rounded-xl border border-white/10 bg-[#151515] px-4 py-3">
+            <p className="text-xs text-[#A1A1AA]">{label}</p>
+            <p className={`mt-1 text-2xl font-semibold ${color}`}>{count}</p>
+          </div>
+        ))}
+      </section>
+
+      <div className="dashboard-filter-panel mb-6 flex flex-wrap gap-2 rounded-xl border border-white/10 bg-[#111] p-4">
         {['all', 'awaiting_payment', 'QUOTE_ACCEPTED', 'ASSIGNED', 'IN_PROGRESS', 'COMPLETED', 'cancellation_requested', 'cancelled'].map((s) => (
           <button key={s} onClick={() => setFilter(s)}
+            aria-pressed={filter === s}
             className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${filter === s ? 'bg-[#D4AF37] text-[#0A0A0A]' : 'bg-[#1E1E1E] text-[#A1A1AA] hover:bg-white/10'}`}>
             {s === 'all' ? dt('all') :
               s === 'awaiting_payment' ? dt('pendingPayment') :
@@ -232,7 +247,7 @@ const ClientBookings = () => {
       ) : (
         <div className="space-y-4">
           {filteredBookings.map((booking) => (
-            <div key={booking.id} className="glass rounded-xl p-6">
+            <div key={booking.id} className="dashboard-booking-card glass rounded-xl p-6">
                 <div className="flex flex-wrap justify-between items-start gap-4 mb-4">
                   <div className="flex items-center gap-3">
                     <CalendarCheck size={24} className="text-[#D4AF37]" />
@@ -338,7 +353,7 @@ const ClientBookings = () => {
       )}
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="bg-[#141414] border-white/10">
+        <DialogContent className="dashboard-booking-dialog bg-[#141414] border-white/10">
           <DialogHeader>
             <DialogTitle className="text-[#D4AF37]">{dt('requestCancellation')}</DialogTitle>
           </DialogHeader>
@@ -359,7 +374,7 @@ const ClientBookings = () => {
       </Dialog>
 
       <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
-        <DialogContent className="bg-[#141414] border-white/10 max-w-lg max-h-[85vh] overflow-y-auto">
+        <DialogContent className="dashboard-booking-dialog bg-[#141414] border-white/10 max-w-lg max-h-[85vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="text-[#D4AF37]">{dt('editBooking')}</DialogTitle>
           </DialogHeader>

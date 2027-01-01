@@ -115,7 +115,7 @@ const DriverDashboard = () => {
   };
 
   return (
-    <div className="bg-[#0A0A0A] text-white min-h-full">
+    <div className="dashboard-bookings-page bg-[#0A0A0A] text-white min-h-full">
       {error && (
         <div className="mb-4 bg-red-500/10 border border-red-500/50 text-red-400 px-4 py-2 rounded-lg text-sm">
           {error}
@@ -123,7 +123,7 @@ const DriverDashboard = () => {
       )}
 
       <div
-        className="glass mb-6 flex flex-col gap-4 rounded-xl p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6"
+        className="dashboard-booking-card glass mb-6 flex flex-col gap-4 rounded-xl p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6"
         data-testid="availability-toggle"
       >
         <div className="flex items-center gap-3">
@@ -141,31 +141,32 @@ const DriverDashboard = () => {
       </div>
 
       <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div className="glass rounded-xl p-4 text-center cursor-pointer hover:border-[#D4AF37]/50 transition-all" onClick={() => setFilter('ASSIGNED')}>
+        <button type="button" className="dashboard-booking-card glass rounded-xl p-4 text-center hover:border-[#D4AF37]/50 transition-all" onClick={() => setFilter('ASSIGNED')}>
           <p className="text-2xl font-bold text-blue-400">
             {bookings.filter((b) => statusEquals(b.status, 'ASSIGNED')).length}
           </p>
           <p className="text-sm text-[#A1A1AA]">{dt('assigned')}</p>
-        </div>
-        <div className="glass rounded-xl p-4 text-center cursor-pointer hover:border-[#D4AF37]/50 transition-all" onClick={() => setFilter('IN_PROGRESS')}>
+        </button>
+        <button type="button" className="dashboard-booking-card glass rounded-xl p-4 text-center hover:border-[#D4AF37]/50 transition-all" onClick={() => setFilter('IN_PROGRESS')}>
           <p className="text-2xl font-bold text-purple-400">
             {bookings.filter((b) => statusEquals(b.status, 'IN_PROGRESS')).length}
           </p>
           <p className="text-sm text-[#A1A1AA]">{dt('inProgress')}</p>
-        </div>
-        <div className="glass rounded-xl p-4 text-center cursor-pointer hover:border-[#D4AF37]/50 transition-all" onClick={() => setFilter('COMPLETED')}>
+        </button>
+        <button type="button" className="dashboard-booking-card glass rounded-xl p-4 text-center hover:border-[#D4AF37]/50 transition-all" onClick={() => setFilter('COMPLETED')}>
           <p className="text-2xl font-bold text-green-400">
             {bookings.filter((b) => statusEquals(b.status, 'COMPLETED')).length}
           </p>
           <p className="text-sm text-[#A1A1AA]">{dt('completed')}</p>
-        </div>
+        </button>
       </div>
 
-      <div className="flex flex-wrap gap-2 mb-6">
+      <div className="dashboard-filter-panel flex flex-wrap gap-2 mb-6 rounded-xl border border-white/10 bg-[#111] p-4">
         {['ASSIGNED', 'IN_PROGRESS', 'COMPLETED', 'all'].map((s) => (
           <button
             key={s}
             onClick={() => setFilter(s)}
+            aria-pressed={filter === s}
             className={`px-4 py-2 rounded-lg text-sm font-medium ${
               filter === s ? 'bg-[#D4AF37] text-[#0A0A0A]' : 'bg-[#1E1E1E] text-[#A1A1AA]'
             }`}
@@ -187,7 +188,7 @@ const DriverDashboard = () => {
       ) : (
         <div className="space-y-4" data-testid="driver-bookings">
           {filteredBookings.map((booking) => (
-            <div key={booking.id} className="glass rounded-xl p-6">
+            <div key={booking.id} className="dashboard-booking-card glass rounded-xl p-6">
               <div className="flex flex-wrap justify-between items-start gap-4 mb-4">
                 <div className="flex items-center gap-3">
                   <Clock size={24} className="text-[#D4AF37]" />
@@ -306,7 +307,7 @@ const DriverDashboard = () => {
       )}
 
       <Dialog open={withdrawDialogOpen} onOpenChange={setWithdrawDialogOpen}>
-        <DialogContent className="bg-[#141414] border-white/10">
+        <DialogContent className="dashboard-booking-dialog bg-[#141414] border-white/10">
           <DialogHeader>
             <DialogTitle className="text-[#D4AF37]">{dt('withdrawTitle')}</DialogTitle>
           </DialogHeader>
