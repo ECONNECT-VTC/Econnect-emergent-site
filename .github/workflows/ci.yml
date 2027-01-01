@@ -30,7 +30,7 @@ jobs:
       - name: Install dependencies
         # --legacy-peer-deps is required because react 19 has peer conflicts with
         # some packages that declare react <=18 as a peer dependency.
-        run: npm install --legacy-peer-deps
+        run: npm ci --legacy-peer-deps
 
       - name: Run tests
         env:
