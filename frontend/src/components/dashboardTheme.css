@@ -21,33 +21,86 @@ body[data-dashboard-theme="light"] {
   --input: 215 20% 80%;
 }
 
-body[data-dashboard-theme="light"] :is([class*="bg-[#0A0A0A]"], [class*="bg-[#141414]"], [class*="bg-[#1E1E1E]"], [class*="bg-[#101010]"], [class*="bg-[#18181B]"], [class*="bg-[#111111]"], [class*="bg-[#252525]"], .glass) {
+body[data-dashboard-theme="light"] :is(
+  [class*="bg-[#0A0A0A]"],
+  [class*="bg-[#141414]"],
+  [class*="bg-[#1E1E1E]"],
+  [class*="bg-[#101010]"],
+  [class*="bg-[#18181B]"],
+  [class*="bg-[#111111]"],
+  [class*="bg-[#151515]"],
+  [class*="bg-[#171717]"],
+  [class*="bg-[#1A1A1A]"],
+  [class*="bg-[#252525]"],
+  [class*="bg-[#111]"],
+  [class*="bg-[#0F0F0F]"],
+  [class*="bg-[#090909]"],
+  [class*="bg-[#0B0B0B]"],
+  [class*="bg-[#171612]"],
+  .glass
+) {
   background-color: #ffffff !important;
   background-image: none;
+  box-shadow: 0 10px 28px rgba(31, 45, 61, 0.07);
 }
 
 body[data-dashboard-theme="light"] :is([class*="text-white"], [class*="text-[#FAFAFA]"], .text-card-foreground) {
   color: #172a38;
 }
 
-body[data-dashboard-theme="light"] :is([class*="text-[#A1A1AA]"], [class*="text-[#C7B588]"], .text-gray-300, .text-gray-400, .text-zinc-300, .text-zinc-400, .text-slate-300, .text-slate-400) {
-  color: #526174;
+body[data-dashboard-theme="light"] :is(
+  [class*="text-[#A1A1AA]"],
+  [class*="text-[#C7B588]"],
+  [class*="text-[#CFCFCF]"],
+  [class*="text-[#71717A]"],
+  [class*="text-[#525252]"],
+  [class*="text-white/70"],
+  .text-gray-300,
+  .text-gray-400,
+  .text-zinc-200,
+  .text-zinc-300,
+  .text-zinc-400,
+  .text-slate-300,
+  .text-slate-400
+) {
+  color: #425268;
 }
 
 body[data-dashboard-theme="light"] :is([class*="border-white/"], [class*="border-[#D4AF37]"]) {
-  border-color: #b9c3cf;
+  border-color: #c7d0da;
 }
 
 body[data-dashboard-theme="light"] :is([class*="text-[#D4AF37]"], [class*="text-[#F3D67A]"], [class*="text-[#F0C74A]"], .text-amber-200, .text-yellow-200) {
   color: #785400;
 }
 
-body[data-dashboard-theme="light"] :is(.text-green-300, .text-green-400, .text-green-500, .text-emerald-300, .text-emerald-400, .text-emerald-500) { color: #17603d; }
+body[data-dashboard-theme="light"] :is(.text-green-200, .text-green-300, .text-green-400, .text-green-500, .text-emerald-200, .text-emerald-300, .text-emerald-400, .text-emerald-500, .text-lime-300, .text-lime-400) { color: #17603d; }
 body[data-dashboard-theme="light"] :is(.text-red-300, .text-red-400, .text-red-500) { color: #ab2020; }
-body[data-dashboard-theme="light"] :is(.text-blue-300, .text-blue-400, .text-blue-500, .text-sky-300, .text-sky-400, .text-cyan-300, .text-cyan-400) { color: #155677; }
-body[data-dashboard-theme="light"] :is(.text-purple-300, .text-purple-400, .text-indigo-300, .text-indigo-400, .text-fuchsia-300, .text-fuchsia-400) { color: #633b8c; }
+body[data-dashboard-theme="light"] :is(.text-blue-200, .text-blue-300, .text-blue-400, .text-blue-500, .text-sky-200, .text-sky-300, .text-sky-400, .text-cyan-300, .text-cyan-400) { color: #155677; }
+body[data-dashboard-theme="light"] :is(.text-purple-200, .text-purple-300, .text-purple-400, .text-indigo-300, .text-indigo-400, .text-fuchsia-200, .text-fuchsia-300, .text-fuchsia-400) { color: #633b8c; }
 body[data-dashboard-theme="light"] :is(.text-amber-300, .text-amber-400, .text-orange-300, .text-orange-400, .text-yellow-300, .text-yellow-400) { color: #805100; }
-body[data-dashboard-theme="light"] :is(button.bg-purple-600, button.bg-green-600, button.bg-emerald-600, button.bg-red-600, button.bg-blue-600) { color: #ffffff; }
+body[data-dashboard-theme="light"] :is(button.bg-purple-600, button.bg-green-600, button.bg-emerald-600, button.bg-red-600, button.bg-orange-600, button.bg-blue-600) { color: #ffffff; }
+body[data-dashboard-theme="light"] .dashboard-bookings-page {
+  background-color: #f3f5f7 !important;
+  color: #172a38;
+}
+body[data-dashboard-theme="light"] .dashboard-filter-panel {
+  background-color: #eef2f5 !important;
+}
+body[data-dashboard-theme="light"] .dashboard-booking-card,
+body[data-dashboard-theme="light"] .dashboard-booking-dialog {
+  border-color: #c7d0da;
+}
+body[data-dashboard-theme="light"] .dashboard-booking-card {
+  background-color: #ffffff !important;
+}
+body[data-dashboard-theme="light"] .dashboard-booking-dialog input,
+body[data-dashboard-theme="light"] .dashboard-booking-dialog textarea,
+body[data-dashboard-theme="light"] .dashboard-booking-dialog select {
+  background-color: #ffffff;
+  color: #172a38;
+  border-color: #c7d0da;
+}
 body[data-dashboard-theme="light"] .booking-comments-card {
   background-color: #ffffff !important;
   background-image: none !important;

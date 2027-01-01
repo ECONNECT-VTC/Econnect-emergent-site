@@ -112,12 +112,12 @@ const BookingDetail = () => {
   };
 
   if (loading) {
-    return <div className="bg-[#0A0A0A] text-white min-h-full flex items-center justify-center"><div className="text-[#A1A1AA]">Chargement...</div></div>;
+    return <div className="dashboard-bookings-page bg-[#0A0A0A] text-white min-h-full flex items-center justify-center"><div className="text-[#A1A1AA]">Chargement...</div></div>;
   }
 
   if (error || !booking) {
     return (
-      <div className="bg-[#0A0A0A] text-white min-h-full">
+      <div className="dashboard-bookings-page bg-[#0A0A0A] text-white min-h-full">
         <Link to={backPath()} className="inline-flex items-center gap-2 text-[#A1A1AA] hover:text-[#D4AF37] mb-6 transition-colors">
           <ArrowLeft size={20} /> Retour
         </Link>
@@ -145,7 +145,7 @@ const BookingDetail = () => {
     : getClientFacingDriverName(booking);
 
   return (
-    <div className="bg-[#0A0A0A] text-white min-h-full">
+    <div className="dashboard-bookings-page bg-[#0A0A0A] text-white min-h-full">
       <Link to={backPath()} className="inline-flex items-center gap-2 text-[#A1A1AA] hover:text-[#D4AF37] mb-6 transition-colors">
         <ArrowLeft size={20} /> Retour aux courses
       </Link>
@@ -154,7 +154,7 @@ const BookingDetail = () => {
         {/* Main details */}
         <div className="lg:col-span-2 space-y-4">
           {/* Header */}
-          <div className="glass rounded-xl p-6">
+          <div className="dashboard-booking-card glass rounded-xl p-6">
             <div className="flex flex-wrap justify-between items-start gap-4 mb-4">
               <div>
                 <h2 className="text-xl font-bold font-['Cormorant_Garamond'] text-[#D4AF37]">Détail de la course</h2>
@@ -226,7 +226,7 @@ const BookingDetail = () => {
           </div>
 
           {/* Trip info */}
-          <div className="glass rounded-xl p-6">
+          <div className="dashboard-booking-card glass rounded-xl p-6">
             <h3 className="text-lg font-semibold mb-4">Informations trajet</h3>
             <div className="grid sm:grid-cols-2 gap-4">
               <div className="flex items-center gap-3">
@@ -273,7 +273,7 @@ const BookingDetail = () => {
           </div>
 
           {/* Client info */}
-          <div className="glass rounded-xl p-6">
+          <div className="dashboard-booking-card glass rounded-xl p-6">
             <h3 className="text-lg font-semibold mb-4">Client</h3>
             <div className="space-y-3">
               <div className="flex items-center gap-3">
@@ -299,7 +299,7 @@ const BookingDetail = () => {
         <div className="space-y-4">
           {/* Price */}
           {booking.estimated_price != null && (
-            <div className="glass rounded-xl p-6">
+            <div className="dashboard-booking-card glass rounded-xl p-6">
               <h3 className="text-lg font-semibold mb-4 flex items-center gap-2">
                 <CurrencyEur size={20} className="text-[#D4AF37]" />
                 {booking.transfer_type === 'disposition' ? 'Tarif mise à disposition' : 'Prix estimé'}
@@ -320,7 +320,7 @@ const BookingDetail = () => {
             </div>
           )}
 
-          <div className="glass rounded-xl p-6">
+          <div className="dashboard-booking-card glass rounded-xl p-6">
             <h3 className="text-lg font-semibold mb-4">Paiement</h3>
             <div className="space-y-2 text-sm">
               <div className="flex justify-between gap-4">
@@ -348,7 +348,7 @@ const BookingDetail = () => {
 
           {/* Driver info */}
           {shouldRenderDriverCard && (
-            <div className="glass rounded-xl p-6">
+            <div className="dashboard-booking-card glass rounded-xl p-6">
               <h3 className="text-lg font-semibold mb-4">
                 {userRole === 'admin' ? 'Chauffeur assigné' : 'Votre chauffeur'}
               </h3>
@@ -378,7 +378,7 @@ const BookingDetail = () => {
 
           {/* Cancellation info */}
           {(booking.cancellation_reason || booking.driver_cancellation_reason || booking.refund_amount != null || booking.refund_status || booking.stripe_refund_id || booking.refunded_at) && (
-            <div className="glass rounded-xl p-6 border border-orange-500/30">
+            <div className="dashboard-booking-card glass rounded-xl p-6 border border-orange-500/30">
               <h3 className="text-lg font-semibold mb-4 text-orange-400">Annulation</h3>
               {booking.cancellation_reason && (
                 <p className="text-sm text-[#A1A1AA]">Motif: {booking.cancellation_reason}</p>
@@ -411,7 +411,7 @@ const BookingDetail = () => {
           )}
 
           {/* Dates */}
-          <div className="glass rounded-xl p-6">
+          <div className="dashboard-booking-card glass rounded-xl p-6">
             <h3 className="text-sm font-semibold text-[#A1A1AA] mb-3">Chronologie</h3>
             <div className="space-y-2 text-sm">
               <div className="flex justify-between">
@@ -427,7 +427,7 @@ const BookingDetail = () => {
             </div>
           </div>
 
-          <div className="glass rounded-xl p-6">
+          <div className="dashboard-booking-card glass rounded-xl p-6">
             <h3 className="text-sm font-semibold text-[#A1A1AA] mb-3">Documents</h3>
             {documents.length === 0 ? (
               <p className="text-sm text-[#A1A1AA]">Aucun document disponible.</p>
