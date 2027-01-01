@@ -17,6 +17,7 @@ jest.mock('react-router-dom', () => {
 jest.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ user: { role: 'client' } }),
 }), { virtual: true });
+jest.mock('@/components/BookingComments', () => () => <div data-testid="booking-comments" />, { virtual: true });
 
 jest.mock('@/config', () => 'http://api.test', { virtual: true });
 jest.mock('@/utils/vehicleCategories', () => ({
