@@ -139,6 +139,27 @@ describe('ClientBookings invoice visibility', () => {
     expect(container.textContent).not.toContain('Télécharger ma facture');
   });
 
+  it('renders bookings in a compact desktop table and responsive mobile cards', async () => {
+    await renderWithBookings([{
+      id: 'booking-table',
+      pickup_date: '21/07/2026',
+      pickup_time: '10:30',
+      pickup_address: 'Palaiseau, 91120, France',
+      dropoff_address: 'Massy, 91300, France',
+      status: 'ASSIGNED',
+      payment_status: 'paid',
+      estimated_price: 25,
+      driver_name: 'Chauffeur Test',
+    }]);
+
+    expect(container.querySelector('table')).not.toBeNull();
+    expect(Array.from(container.querySelectorAll('th')).map((cell) => cell.textContent))
+      .toEqual(['Date et heure', 'Trajet', 'Chauffeur', 'Prix', 'Statut', 'Paiement', 'Actions']);
+    expect(container.querySelector('tbody').textContent).toContain('Palaiseau → Massy');
+    expect(container.querySelector('tbody').textContent).toContain('25.00 €');
+    expect(container.querySelectorAll('article')).toHaveLength(1);
+  });
+
   it('renders the invoice download button after completion and passes the booking status to the helper', async () => {
     await renderWithBookings([{
       id: 'booking-2',

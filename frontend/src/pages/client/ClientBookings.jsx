@@ -8,10 +8,6 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Input } from '@/components/ui/input';
 import { CalendarCheck, MapPin, DownloadSimple } from '@phosphor-icons/react';
 import API_URL from '@/config';
-import BookingComments from '@/components/BookingComments';
-import PassengerSummary from '@/components/PassengerSummary';
-import BillingAccountPanel from '@/components/BillingAccountPanel';
-import { WaitingTimer, RouteChangeNotice } from '@/components/BookingOperations';
 import { downloadClientInvoicePdf } from '@/utils/invoiceGenerator';
 import { getClientFacingDriverName } from '../../utils/driverDisplay';
 import { COURSE_STATUS_STYLES, isStatusAtOrAfter, normalizeCourseStatus, statusEquals } from '../../utils/courseWorkflow';
@@ -19,6 +15,22 @@ import { useLanguage } from '@/contexts/LanguageContext';
 import { translateCourseStatus, translateDashboard } from '@/utils/dashboardTranslations';
 import { normalizePaymentMethod } from '@/utils/paymentUtils';
 import { resumeBookingCheckout } from '@/utils/bookingCheckout';
+
+const TABLE_LABELS = {
+  fr: { dateTime: 'Date et heure', price: 'Prix', payment: 'Paiement', actions: 'Actions', bookings: 'réservation(s)' },
+  en: { dateTime: 'Date and time', price: 'Price', payment: 'Payment', actions: 'Actions', bookings: 'booking(s)' },
+  es: { dateTime: 'Fecha y hora', price: 'Precio', payment: 'Pago', actions: 'Acciones', bookings: 'reserva(s)' },
+  de: { dateTime: 'Datum und Uhrzeit', price: 'Preis', payment: 'Zahlung', actions: 'Aktionen', bookings: 'Buchung(en)' },
+  it: { dateTime: 'Data e ora', price: 'Prezzo', payment: 'Pagamento', actions: 'Azioni', bookings: 'prenotazioni' },
+  pt: { dateTime: 'Data e hora', price: 'Preço', payment: 'Pagamento', actions: 'Ações', bookings: 'reserva(s)' },
+  nl: { dateTime: 'Datum en tijd', price: 'Prijs', payment: 'Betaling', actions: 'Acties', bookings: 'boeking(en)' },
+  ru: { dateTime: 'Дата и время', price: 'Цена', payment: 'Оплата', actions: 'Действия', bookings: 'бронирований' },
+  pl: { dateTime: 'Data i godzina', price: 'Cena', payment: 'Płatność', actions: 'Działania', bookings: 'rezerwacji' },
+  ja: { dateTime: '日時', price: '料金', payment: '支払い', actions: '操作', bookings: '件の予約' },
+  ko: { dateTime: '날짜 및 시간', price: '금액', payment: '결제', actions: '작업', bookings: '개 예약' },
+  zh: { dateTime: '日期和时间', price: '价格', payment: '付款', actions: '操作', bookings: '个预订' },
+  ar: { dateTime: 'التاريخ والوقت', price: 'السعر', payment: 'الدفع', actions: 'الإجراءات', bookings: 'حجوزات' },
+};
 
 const parseError = (error) => {
   const detail = error?.response?.data?.detail;
@@ -30,10 +42,25 @@ const parseError = (error) => {
   return 'Erreur inconnue';
 };
 
+const cityFromAddress = (address) => {
+  const value = String(address || '').trim();
+  if (!value) return '—';
+  const postal = value.match(/\b\d{5}\s+([^,]+)/);
+  if (postal) return postal[1].trim();
+  const parts = value.split(',').map((part) => part.trim()).filter(Boolean);
+  return parts.reverse().find((part) => !/^(france|\d{5})$/i.test(part)) || parts[0] || value;
+};
+
+const money = (value) => {
+  const amount = Number(value);
+  return Number.isFinite(amount) ? `${amount.toFixed(2)} €` : '—';
+};
+
 const ClientBookings = () => {
   const { lang = 'fr' } = useParams();
   const { language } = useLanguage();
   const dt = (key) => translateDashboard(language, key);
+  const tableLabel = (key) => (TABLE_LABELS[language] || TABLE_LABELS.en)[key];
   const [searchParams] = useSearchParams();
   const [bookings, setBookings] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -203,6 +230,80 @@ const ClientBookings = () => {
     return <span className={`px-3 py-1 rounded-full text-xs font-medium ${styles[paymentStatus] || 'bg-zinc-500/20 text-zinc-300'}`}>{labels[paymentStatus] || paymentStatus}</span>;
   };
 
+  const renderBookingActions = (booking) => (
+    <div className="space-y-2">
+      {isInitialPaymentPending(booking) && (
+        <div className="max-w-xs text-xs">
+          <p className="font-medium text-[#F3D67A]">{dt('bookingAwaitingDeposit')}</p>
+          <p className="mt-1 text-[#C7B588]">
+            {getInitialPaymentAmount(booking) != null
+              ? `${getInitialPaymentAmount(booking).toFixed(2)} € ${dt('paymentDueNow')}`
+              : dt('paymentDueNow')}
+          </p>
+          {['cash', 'virement'].includes(normalizePaymentMethod(booking.payment_method))
+            && Number.isFinite(Number(booking.estimated_price)) && (
+              <p className="mt-1 text-[#A1A1AA]">
+                {`${(Number(booking.estimated_price) - getInitialPaymentAmount(booking)).toFixed(2)} € ${dt('remainingAfterDeposit')}`}
+              </p>
+            )}
+        </div>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        {isInitialPaymentPending(booking) && (
+          <Button
+            onClick={() => finalizePayment(booking)}
+            disabled={paymentSubmittingId === booking.id}
+            className="h-8 bg-[#D4AF37] px-3 text-xs text-[#0A0A0A] hover:bg-[#F0C74A]"
+          >
+            {paymentSubmittingId === booking.id ? dt('openingPayment') : dt('finalizePayment')}
+          </Button>
+        )}
+        {['DRAFT', 'QUOTE_SENT', 'QUOTE_ACCEPTED', 'ORDER_ISSUED', 'ASSIGNED', 'IN_PROGRESS']
+          .some((status) => statusEquals(booking.status, status)) && (
+            <Button
+              onClick={() => openEditDialog(booking)}
+              variant="outline"
+              className="h-8 border-[#D4AF37] px-3 text-xs text-[#D4AF37] hover:bg-[#D4AF37]/10"
+            >
+              {dt('edit')}
+            </Button>
+          )}
+        {(statusEquals(booking.status, 'DRAFT') || statusEquals(booking.status, 'ASSIGNED')) && (
+          <Button
+            onClick={() => {
+              setSelectedBooking(booking);
+              setCancellationReason(booking.cancellation_reason || '');
+              setDialogOpen(true);
+            }}
+            variant="outline"
+            className="h-8 border-red-500/50 px-3 text-xs text-red-400 hover:bg-red-500/10"
+          >
+            {dt('requestCancellation')}
+          </Button>
+        )}
+        {(booking.has_issued_invoice || isStatusAtOrAfter(booking.status, 'COMPLETED')) && (
+          <Button
+            onClick={() => downloadClientInvoicePdf(
+              API_URL,
+              booking.id,
+              booking.has_issued_invoice ? 'INVOICED' : booking.status,
+            )}
+            variant="outline"
+            className="h-8 border-green-500/50 px-3 text-xs text-green-400 hover:bg-green-500/10"
+          >
+            <DownloadSimple size={14} className="mr-1" />{dt('downloadInvoice')}
+          </Button>
+        )}
+        <Link
+          to={`/${lang}/client/bookings/${booking.id}`}
+          className="inline-flex h-8 items-center rounded-md border border-white/15 px-3 text-xs text-[#CFCFCF] transition-colors hover:border-[#D4AF37]/50 hover:text-[#D4AF37]"
+        >
+          {dt('viewDetail')}
+        </Link>
+      </div>
+    </div>
+  );
+
   return (
     <div className="dashboard-bookings-page bg-[#0A0A0A] text-white min-h-full">
       {error && <div className="mb-4 bg-red-500/10 border border-red-500/50 text-red-400 px-4 py-2 rounded-lg text-sm">{error}</div>}
@@ -245,110 +346,85 @@ const ClientBookings = () => {
           <p className="text-[#A1A1AA]">{dt('noBookings')}</p>
         </div>
       ) : (
-        <div className="space-y-4">
-          {filteredBookings.map((booking) => (
-            <div key={booking.id} className="dashboard-booking-card glass rounded-xl p-6">
-                <div className="flex flex-wrap justify-between items-start gap-4 mb-4">
-                  <div className="flex items-center gap-3">
-                    <CalendarCheck size={24} className="text-[#D4AF37]" />
-                    <div>
-                      <p className="font-medium">{booking.pickup_date}</p>
-                      <p className="text-sm text-[#A1A1AA]">{booking.pickup_time}</p>
-                    </div>
+        <div className="dashboard-booking-card overflow-hidden rounded-xl border border-white/10 bg-[#111]">
+          <div className="hidden overflow-x-auto md:block">
+            <table className="w-full border-collapse text-left text-xs">
+              <thead className="bg-[#1A1A1A] text-[#A1A1AA]">
+                <tr>
+                  <th className="whitespace-nowrap px-3 py-3 font-medium">{tableLabel('dateTime')}</th>
+                  <th className="px-3 py-3 font-medium">{dt('trip')}</th>
+                  <th className="px-3 py-3 font-medium">{dt('driver')}</th>
+                  <th className="whitespace-nowrap px-3 py-3 font-medium">{tableLabel('price')}</th>
+                  <th className="px-3 py-3 font-medium">{dt('status')}</th>
+                  <th className="px-3 py-3 font-medium">{tableLabel('payment')}</th>
+                  <th className="px-3 py-3 font-medium">{tableLabel('actions')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredBookings.map((booking) => (
+                  <tr key={booking.id} className="border-t border-white/5 transition hover:bg-white/[0.035]">
+                    <td className="whitespace-nowrap px-3 py-4">
+                      <p className="font-medium text-white">{booking.pickup_date || '—'}</p>
+                      <p className="text-[#A1A1AA]">{booking.pickup_time || '—'}</p>
+                    </td>
+                    <td className="max-w-64 px-3 py-4 text-[#CFCFCF]">
+                      <p title={`${booking.pickup_address || ''} → ${booking.dropoff_address || ''}`}>
+                        {cityFromAddress(booking.pickup_address)} → {cityFromAddress(booking.dropoff_address)}
+                      </p>
+                      {booking.distance_km != null && !Number.isNaN(Number(booking.distance_km))
+                        && <p className="mt-1 text-[#A1A1AA]">{Number(booking.distance_km).toFixed(1)} km</p>}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-4 text-[#F3D67A]">
+                      {getClientFacingDriverName(booking)}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-4 font-medium text-[#F3D67A]">
+                      {booking.estimated_price != null ? money(booking.estimated_price) : '—'}
+                    </td>
+                    <td className="px-3 py-4">{getStatusBadge(booking)}</td>
+                    <td className="px-3 py-4">{getPaymentBadge(booking.payment_status) || '—'}</td>
+                    <td className="min-w-56 px-3 py-4">{renderBookingActions(booking)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="space-y-2 p-2 md:hidden">
+            {filteredBookings.map((booking) => (
+              <article key={booking.id} className="rounded-lg border border-white/10 bg-[#151515] p-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-semibold text-white">{booking.pickup_date} · {booking.pickup_time}</p>
+                    <p className="mt-1 text-xs text-[#A1A1AA]">{getClientFacingDriverName(booking)}</p>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-col items-end gap-2">
                     {getStatusBadge(booking)}
                     {getPaymentBadge(booking.payment_status)}
                   </div>
                 </div>
-                <div className="grid md:grid-cols-2 gap-4">
-                  <div className="flex items-start gap-3">
-                    <MapPin size={20} className="text-green-400 mt-1" />
-                    <div>
-                      <p className="text-xs text-[#A1A1AA] uppercase">{dt('departure')}</p>
-                      <p className="text-sm">{booking.pickup_address}</p>
-                    </div>
-                  </div>
-                  <div className="flex items-start gap-3">
-                    <MapPin size={20} className="text-red-400 mt-1" />
-                    <div>
-                      <p className="text-xs text-[#A1A1AA] uppercase">{dt('arrival')}</p>
-                      <p className="text-sm">{booking.dropoff_address}</p>
-                    </div>
-                  </div>
+                <div className="mt-3 grid grid-cols-[1.1rem_1fr] gap-x-2 gap-y-1 text-xs text-[#CFCFCF]">
+                  <MapPin size={15} className="text-green-400" />
+                  <p>{booking.pickup_address || '—'}</p>
+                  <MapPin size={15} className="text-red-400" />
+                  <p>{booking.dropoff_address || '—'}</p>
                 </div>
-                <PassengerSummary booking={booking} />
-                <div className="mt-4 pt-4 border-t border-white/10">
-                  <p className="text-sm"><span className="text-[#A1A1AA]">{dt('driver')}:</span> <span className="text-[#D4AF37]">{getClientFacingDriverName(booking)}</span></p>
+                <div className="mt-3 flex items-center justify-between gap-3 border-t border-white/10 pt-3">
+                  <span className="text-sm font-semibold text-[#F3D67A]">
+                    {booking.estimated_price != null ? money(booking.estimated_price) : '—'}
+                  </span>
+                  <span className="text-xs text-[#A1A1AA]">
+                    {booking.distance_km != null && !Number.isNaN(Number(booking.distance_km))
+                      ? `${Number(booking.distance_km).toFixed(1)} km`
+                      : '—'}
+                  </span>
                 </div>
-
-                {(statusEquals(booking.status, 'DRAFT') || statusEquals(booking.status, 'ASSIGNED')) && (
-                  <Button
-                    onClick={() => { setSelectedBooking(booking); setCancellationReason(booking.cancellation_reason || ''); setDialogOpen(true); }}
-                    className="mt-4 w-full bg-red-600 hover:bg-red-700"
-                  >
-                    {dt('requestCancellation')}
-                  </Button>
-                )}
-
-                {isInitialPaymentPending(booking) && (
-                  <div className="mt-4 rounded-lg border border-[#D4AF37]/30 bg-[#D4AF37]/10 p-4">
-                    <p className="text-sm font-medium text-[#F3D67A]">{dt('bookingAwaitingDeposit')}</p>
-                    <p className="mt-1 text-xs text-[#C7B588]">
-                      {getInitialPaymentAmount(booking) != null
-                        ? `${getInitialPaymentAmount(booking).toFixed(2)} € ${dt('paymentDueNow')}`
-                        : dt('paymentDueNow')}
-                    </p>
-                    {['cash', 'virement'].includes(normalizePaymentMethod(booking.payment_method))
-                      && Number.isFinite(Number(booking.estimated_price)) && (
-                        <p className="mt-1 text-xs text-[#A1A1AA]">
-                          {`${(Number(booking.estimated_price) - getInitialPaymentAmount(booking)).toFixed(2)} € ${dt('remainingAfterDeposit')}`}
-                        </p>
-                      )}
-                    <Button
-                      onClick={() => finalizePayment(booking)}
-                      disabled={paymentSubmittingId === booking.id}
-                      className="mt-3 w-full bg-[#D4AF37] hover:bg-[#F0C74A] text-[#0A0A0A]"
-                    >
-                      {paymentSubmittingId === booking.id ? dt('openingPayment') : dt('finalizePayment')}
-                    </Button>
-                  </div>
-                )}
-
-                <WaitingTimer waiting={booking.waiting} />
-                <RouteChangeNotice change={booking.route_change} />
-                {['DRAFT', 'QUOTE_SENT', 'QUOTE_ACCEPTED', 'ORDER_ISSUED', 'ASSIGNED', 'IN_PROGRESS'].some((status) => statusEquals(booking.status, status)) && (
-                  <Button
-                    onClick={() => openEditDialog(booking)}
-                    variant="outline"
-                    className="mt-2 w-full border-[#D4AF37] text-[#D4AF37] hover:bg-[#D4AF37]/10"
-                  >
-                    ✏️ {dt('edit')}
-                  </Button>
-                )}
-
-                {(booking.has_issued_invoice || isStatusAtOrAfter(booking.status, 'COMPLETED')) && (
-                  <Button
-                    onClick={() => downloadClientInvoicePdf(API_URL, booking.id, booking.has_issued_invoice ? 'INVOICED' : booking.status)}
-                    variant="outline"
-                    className="mt-3 w-full border-green-500/50 text-green-400 hover:bg-green-500/10"
-                  >
-                    <DownloadSimple size={16} className="mr-2" />{dt('downloadInvoice')}
-                  </Button>
-                )}
-
-                <div className="mt-3">
-                  <Link
-                    to={`/${lang}/client/bookings/${booking.id}`}
-                    className="inline-flex items-center text-xs px-3 py-1.5 rounded border border-[#D4AF37] text-[#D4AF37] hover:bg-[#D4AF37]/10 transition-colors"
-                  >
-                    🔍 {dt('viewDetail')}
-                  </Link>
-                </div>
-                <BookingComments bookingId={booking.id} />
-                <BillingAccountPanel role="client" bookingId={booking.id} />
-            </div>
-          ))}
+                <div className="mt-3">{renderBookingActions(booking)}</div>
+              </article>
+            ))}
+          </div>
+          <footer className="border-t border-white/10 bg-[#151515] px-3 py-3 text-xs text-[#A1A1AA]">
+            {filteredBookings.length} {tableLabel('bookings')}
+          </footer>
         </div>
       )}
 
