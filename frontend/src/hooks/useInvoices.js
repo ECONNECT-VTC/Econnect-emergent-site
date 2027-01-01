@@ -1,6 +1,21 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import axios from 'axios';
 import API_URL from '@/config';
+
+const finiteMetric = (value) => {
+  if (typeof value !== 'number' && typeof value !== 'string') return NaN;
+  if (value === null || value === undefined || typeof value === 'boolean') return NaN;
+  if (typeof value === 'string' && value.trim() === '') return NaN;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : NaN;
+};
+
+const summarizeBookings = (bookings) => bookings.reduce((result, booking) => ({
+  totalClient: result.totalClient + (finiteMetric(booking.price_ttc) || 0),
+  totalCommission: result.totalCommission + (finiteMetric(booking.commission_ttc) || 0),
+  totalDriver: result.totalDriver + (finiteMetric(booking.driver_earning) || 0),
+  count: result.count + 1,
+}), { totalClient: 0, totalCommission: 0, totalDriver: 0, count: 0 });
 
 /**
  * useInvoices – custom hook for admin invoice management.
@@ -13,31 +28,75 @@ export const useInvoices = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [summary, setSummary] = useState({ totalClient: 0, totalCommission: 0, totalDriver: 0, count: 0 });
+  const requestGeneration = useRef(0);
 
   const fetchInvoices = useCallback(async () => {
+    const generation = requestGeneration.current + 1;
+    requestGeneration.current = generation;
     setLoading(true);
     setError('');
+    let financialApplied = false;
+    let documentsFailed = false;
+    axios.get(
+      `${API_URL}/api/admin/financial/stats`,
+      { withCredentials: true },
+    ).then(
+      (financial) => {
+        if (requestGeneration.current !== generation) return;
+        const totals = financial?.data;
+        const normalized = {
+          total_revenue_ttc: finiteMetric(totals?.total_revenue_ttc),
+          total_commission_ttc: finiteMetric(totals?.total_commission_ttc),
+          total_driver_earnings: finiteMetric(totals?.total_driver_earnings),
+          completed_bookings_count: finiteMetric(totals?.completed_bookings_count),
+        };
+        if (!Object.values(normalized).every(Number.isFinite)) {
+          if (!documentsFailed) {
+            setError('La synthèse financière est indisponible ; les documents restent accessibles.');
+          }
+          return;
+        }
+        financialApplied = true;
+        setSummary({
+          totalClient: normalized.total_revenue_ttc,
+          totalCommission: normalized.total_commission_ttc,
+          totalDriver: normalized.total_driver_earnings,
+          count: normalized.completed_bookings_count,
+        });
+        if (!documentsFailed) setError('');
+      },
+      () => {
+        if (requestGeneration.current !== generation) return;
+        if (!documentsFailed) {
+          setError('La synthèse financière est indisponible ; les documents restent accessibles.');
+        }
+      },
+    );
     try {
-      const [res, financial] = await Promise.all([
-        axios.get(`${API_URL}/api/admin/financial/completed-bookings`, { withCredentials: true }),
-        axios.get(`${API_URL}/api/admin/financial/stats`, { withCredentials: true }),
-      ]);
-      const totals = financial.data;
-      if (!['total_revenue_ttc', 'total_commission_ttc', 'total_driver_earnings', 'completed_bookings_count']
-        .every((key) => Number.isFinite(totals?.[key]))) throw new Error('Synthèse financière invalide.');
-      setBookings(res.data || []);
-      setSummary({ totalClient: totals.total_revenue_ttc, totalCommission: totals.total_commission_ttc,
-        totalDriver: totals.total_driver_earnings, count: totals.completed_bookings_count });
+      const response = await axios.get(
+        `${API_URL}/api/admin/financial/completed-bookings`,
+        { withCredentials: true },
+      );
+      if (requestGeneration.current !== generation) return;
+      const nextBookings = Array.isArray(response.data) ? response.data : [];
+      setBookings(nextBookings);
+      if (!financialApplied) setSummary(summarizeBookings(nextBookings));
     } catch (err) {
+      if (requestGeneration.current !== generation) return;
+      documentsFailed = true;
       const detail = err?.response?.data?.detail;
+      setBookings([]);
       setError(typeof detail === 'string' ? detail : 'Erreur lors du chargement des factures');
     } finally {
-      setLoading(false);
+      if (requestGeneration.current === generation) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     fetchInvoices();
+    return () => {
+      requestGeneration.current += 1;
+    };
   }, [fetchInvoices]);
 
   return { bookings, loading, error, stats: summary, refetch: fetchInvoices };
