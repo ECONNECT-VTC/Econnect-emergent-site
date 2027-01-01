@@ -1,15 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useSearchParams, useParams, Link } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { CalendarCheck, CarSimple, CheckCircle, MapPin, User, DownloadSimple, Trash } from '@phosphor-icons/react';
 import API_URL from '@/config';
-import BookingComments from '@/components/BookingComments';
-import { COURSE_STATUS_LABELS, COURSE_STATUS_STYLES, isStatusAtOrAfter, normalizeCourseStatus, statusEquals } from '../../utils/courseWorkflow';
+import AdminBookingsOverview from '@/components/AdminBookingsOverview';
+import { statusEquals } from '../../utils/courseWorkflow';
 import {
   findPriceEstimateForCategory,
   getCategoryDisplayName,
@@ -19,7 +18,6 @@ import {
 import { useAuth } from '@/contexts/AuthContext';
 import { downloadInvoicePdf } from '@/utils/invoiceGenerator';
 import {
-  formatPaymentMethodLabel,
   normalizeEditablePaymentStatus,
   normalizePaymentMethod,
   PAYMENT_METHOD_OPTIONS,
@@ -31,14 +29,11 @@ import { logApiError, parseApiError } from '../../utils/apiErrors';
 import useBookingFormMap from '@/hooks/useBookingFormMap';
 import ReservationLocationFields from '@/components/ReservationLocationFields';
 import PassengerDetails, { passengerDetailsError } from '@/components/PassengerDetails';
-import ChargeDraftEditor from '@/components/ChargeDraftEditor';
-import { ArriveButton, WaitingTimer, RouteChangeNotice, AdminOperationReviews } from '@/components/BookingOperations';
 import { BookingDatePicker, BookingTimePicker } from '@/components/BookingDateTimePicker';
 
 const describeLoadFailure = (label, error) => `${label} : ${parseApiError(error, 'Erreur inconnue')}`;
 const canReplaceDriver = (booking) => statusEquals(booking?.status, 'ASSIGNED')
   && Boolean(booking.driver_id) && !booking.fulfilled_by_admin && !booking.waiting;
-const PAYMENT_AWAITING_STATUSES = ['pending', 'partially_paid'];
 const normalizeAmount = (value) => {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : 0;
@@ -75,6 +70,8 @@ const getInitialCreateForm = () => ({
   payment_status: 'pending',
 });
 
+const EDITABLE_PAYMENT_STATUSES = new Set(['pending', 'partially_paid', 'paid']);
+
 const pickupDateObject = (value) => {
   const iso = isoPickupDate(value);
   return iso ? new Date(`${iso}T12:00:00`) : null;
@@ -85,7 +82,6 @@ const pickupDateValue = (date) => (
 );
 
 const AdminBookings = () => {
-  const { lang = 'fr' } = useParams();
   const { user } = useAuth();
   const [searchParams] = useSearchParams();
   const [bookings, setBookings] = useState([]);
@@ -93,7 +89,7 @@ const AdminBookings = () => {
   const [drivers, setDrivers] = useState([]);
   const [vehicleCategories, setVehicleCategories] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState(searchParams.get('status') || 'all');
+  const [filter] = useState(searchParams.get('status') || 'all');
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [createForm, setCreateForm] = useState(getInitialCreateForm);
   const [selectedClientId, setSelectedClientId] = useState('');
@@ -129,11 +125,11 @@ const AdminBookings = () => {
   const [receivedAmount, setReceivedAmount] = useState('');
   const [paymentNote, setPaymentNote] = useState('');
   const [paymentSubmitting, setPaymentSubmitting] = useState(false);
-  const [statusUpdatingId, setStatusUpdatingId] = useState('');
-  const [documentActionId, setDocumentActionId] = useState('');
-  const [deletingBookingId, setDeletingBookingId] = useState('');
+  const [, setStatusUpdatingId] = useState('');
+  const [, setDocumentActionId] = useState('');
+  const [, setDeletingBookingId] = useState('');
 
-  const fetchData = useCallback(async (includeUnpaidPending = false) => {
+  const fetchData = useCallback(async (includeUnpaidPending = true) => {
     setLoading(true);
     try {
       setError('');
@@ -190,7 +186,7 @@ const AdminBookings = () => {
     }
   }, []);
 
-  useEffect(() => { fetchData(filter === 'awaiting_payment'); }, [fetchData, filter]);
+  useEffect(() => { fetchData(true); }, [fetchData]);
 
   useEffect(() => {
     if (!createDialogOpen) return;
@@ -420,6 +416,14 @@ const AdminBookings = () => {
     }
   };
 
+  const updateCourseStatus = async (bookingId, status) => {
+    await axios.patch(
+      `${API_URL}/api/courses/${bookingId}/status`,
+      { status },
+      { withCredentials: true }
+    );
+  };
+
   const openAssignDialog = async (booking) => {
     setError('');
     setSuccessMessage('');
@@ -462,7 +466,7 @@ const AdminBookings = () => {
       setAssignDialogOpen(false);
       setSelectedBooking(null);
       setSelectedDriver('');
-      await fetchData(filter === 'awaiting_payment');
+      await fetchData(true);
       if (data?.warning || data?.email_warning) {
         const missing = [
           data?.client_email_sent ? null : 'client',
@@ -473,7 +477,7 @@ const AdminBookings = () => {
       else if (data?.message) setSuccessMessage(data.message);
     } catch (err) {
       setAssignDialogOpen(false);
-      await fetchData(filter === 'awaiting_payment');
+      await fetchData(true);
       setError(parseApiError(err, 'Impossible de modifier l’affectation. La liste a été actualisée.'));
     } finally {
       setAssigning(false);
@@ -560,6 +564,10 @@ const AdminBookings = () => {
       else delete payload.estimated_price;
       payload.payment_method = normalizePaymentMethod(payload.payment_method) || null;
       payload.payment_status = payload.payment_status || 'pending';
+      if (!EDITABLE_PAYMENT_STATUSES.has(String(editingBooking.payment_status || 'pending'))) {
+        delete payload.payment_method;
+        delete payload.payment_status;
+      }
       await axios.put(`${API_URL}/api/admin/bookings/${editingBooking.id}`, payload, { withCredentials: true });
       setEditDialogOpen(false);
       setEditingBooking(null);
@@ -628,7 +636,7 @@ const AdminBookings = () => {
       setReceivedAmount('');
       setPaymentNote('');
       setSuccessMessage('Paiement client enregistré avec succès.');
-      fetchData(filter === 'awaiting_payment');
+      fetchData(true);
     } catch (err) {
       setError(parseApiError(err, 'Impossible d’enregistrer le paiement reçu'));
       logApiError('AdminBookings.handleRecordPayment', err);
@@ -636,14 +644,6 @@ const AdminBookings = () => {
       setPaymentSubmitting(false);
     }
   };
-
-  const filteredBookings = filter === 'all'
-    ? bookings
-    : filter === 'awaiting_payment'
-      ? bookings.filter((b) => PAYMENT_AWAITING_STATUSES.includes(b.payment_status))
-      : filter === 'PAID'
-        ? bookings.filter((b) => statusEquals(b.status, 'PAID') || b.payment_status === 'paid')
-      : bookings.filter((b) => normalizeCourseStatus(b.status) === filter);
 
   const deleteBooking = async (booking) => {
     const confirmed = window.confirm(
@@ -681,368 +681,54 @@ const AdminBookings = () => {
   const selectedCreateCategory = vehicleCategories.find((category) => category.id === createForm.vehicle_category_id) || null;
   const selectedCreateCategoryPresentation = getVehicleCategoryPresentation(selectedCreateCategory?.name);
 
-  const getStatusBadge = (status) => {
-    const normalized = normalizeCourseStatus(status);
-    return <span className={`px-3 py-1 rounded-full text-xs font-medium ${COURSE_STATUS_STYLES[normalized] || 'bg-zinc-500/20 text-zinc-300'}`}>{COURSE_STATUS_LABELS[normalized] || normalized}</span>;
-  };
-
-  const getPaymentBadge = (paymentStatus) => {
-    const styles = {
-      pending: 'bg-yellow-500/20 text-yellow-300',
-      partially_paid: 'bg-amber-500/20 text-amber-200',
-      paid: 'bg-green-500/20 text-green-300',
-      refunded: 'bg-emerald-500/20 text-emerald-300',
-      partially_refunded: 'bg-emerald-500/20 text-emerald-300',
-      failed: 'bg-red-500/20 text-red-300',
-      not_required: 'bg-zinc-500/20 text-zinc-300',
-    };
-    const labels = {
-      pending: 'Paiement en attente',
-      partially_paid: 'Paiement partiel',
-      paid: 'Payée',
-      refunded: 'Remboursée',
-      partially_refunded: 'Partiellement remboursée',
-      failed: 'Paiement échoué',
-      not_required: 'Sans paiement',
-    };
-    if (!paymentStatus) return null;
-    return <span className={`px-3 py-1 rounded-full text-xs font-medium ${styles[paymentStatus] || 'bg-zinc-500/20 text-zinc-300'}`}>{labels[paymentStatus] || paymentStatus}</span>;
-  };
-
   return (
     <div className="bg-[#0A0A0A] text-white min-h-full">
       {error && <div className="mb-4 bg-red-500/10 border border-red-500/50 text-red-400 px-4 py-2 rounded-lg text-sm">{error}</div>}
       {successMessage && <div className="mb-4 bg-green-500/10 border border-green-500/50 text-green-400 px-4 py-2 rounded-lg text-sm">{successMessage}</div>}
 
       <div className="flex flex-wrap justify-end gap-3 mb-4">
-        <Button variant="outline" onClick={() => fetchData(filter === 'awaiting_payment')}>Actualiser les courses</Button>
+        <Button variant="outline" onClick={() => fetchData(true)}>Actualiser les courses</Button>
         <Button className="bg-[#D4AF37] hover:bg-[#F0C74A] text-[#0A0A0A]" onClick={() => setCreateDialogOpen(true)}>
           + Nouvelle course
         </Button>
       </div>
 
-      <div className="flex flex-wrap gap-2 mb-6">
-        {['all', 'awaiting_payment', 'DRAFT', 'QUOTE_SENT', 'QUOTE_ACCEPTED', 'ORDER_ISSUED', 'ASSIGNED', 'IN_PROGRESS', 'COMPLETED', 'INVOICED', 'PAID', 'cancellation_requested', 'cancelled'].map((s) => (
-          <button key={s} onClick={() => setFilter(s)} className={`px-4 py-2 rounded-lg text-sm font-medium ${filter === s ? 'bg-[#D4AF37] text-[#0A0A0A]' : 'bg-[#1E1E1E] text-[#A1A1AA]'}`}>
-            {s === 'all' ? 'Toutes' :
-              s === 'awaiting_payment' ? 'En attente de paiement' :
-              s === 'DRAFT' ? 'Brouillons' :
-              s === 'QUOTE_SENT' ? 'Devis envoyés' :
-              s === 'QUOTE_ACCEPTED' ? 'Confirmées' :
-              s === 'ORDER_ISSUED' ? 'Bon émis' :
-              s === 'ASSIGNED' ? 'Assignées' :
-              s === 'IN_PROGRESS' ? 'En cours' :
-              s === 'COMPLETED' ? 'Terminées' :
-              s === 'INVOICED' ? 'Facturées' :
-              s === 'PAID' ? 'Payées' :
-              s === 'cancellation_requested' ? 'Annulation demandée' : 'Annulées'}
-          </button>
-        ))}
-      </div>
-
       {loading ? (
-        <div className="text-center py-12 text-[#A1A1AA]">Chargement...</div>
-      ) : filteredBookings.length === 0 ? (
-        <div className="glass rounded-xl p-12 text-center">
-          <CalendarCheck size={48} className="text-[#A1A1AA] mx-auto mb-4" />
-          <p className="text-[#A1A1AA]">Aucune reservation</p>
-        </div>
-      ) : (
-        <div className="space-y-4" data-testid="admin-bookings">
-          {filteredBookings.map((booking) => {
-            const awaitingAnyPayment = PAYMENT_AWAITING_STATUSES.includes(booking.payment_status);
-            const paymentPending = booking.payment_status === 'pending';
-            const paymentPartiallyReceived = booking.payment_status === 'partially_paid';
-            const isBankTransferPending = paymentPending && normalizePaymentMethod(booking.payment_method) === 'virement';
-            const isPostAssignmentStatus = ['ASSIGNED', 'IN_PROGRESS', 'COMPLETED', 'INVOICED']
-              .some((status) => statusEquals(booking.status, status));
-            const canSendQuote = statusEquals(booking.status, 'DRAFT') && !paymentPending;
-            const canValidateQuote = statusEquals(booking.status, 'QUOTE_SENT') && !paymentPending;
-            const canSelfAssign = statusEquals(booking.status, 'QUOTE_ACCEPTED') || statusEquals(booking.status, 'ORDER_ISSUED');
-            const canDownloadQuote = isStatusAtOrAfter(booking.status, 'QUOTE_SENT');
-            const bookingDriverName = booking.driver_display_name || booking.driver_name;
-            const canRecordPayment = awaitingAnyPayment && ['COMPLETED', 'INVOICED', 'PAID'].some((status) => statusEquals(booking.status, status));
-            const paidAmount = normalizeAmount(booking.paid_amount);
-            const remainingAmount = normalizeAmount(booking.remaining_amount);
-
-            return (
-            <div key={booking.id} className="glass rounded-xl p-6">
-              <div className="flex flex-wrap justify-between items-start gap-4 mb-4">
-                <div>
-                  <div className="flex items-center gap-2 mb-1">
-                    <User size={18} className="text-[#D4AF37]" />
-                    <span className="font-medium">{booking.client_name}</span>
-                  </div>
-                  <p className="text-sm text-[#A1A1AA]">{booking.client_email}</p>
-                  <p className="text-sm text-[#D4AF37]">{booking.pickup_date} - {booking.pickup_time}</p>
-                  {booking.driver_cancellation_reason && (
-                    <p className="mt-2 max-w-xl rounded border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-sm text-amber-200">
-                      Retrait chauffeur : {booking.driver_cancellation_reason}
-                    </p>
-                  )}
-                </div>
-                <div className="flex items-center gap-2 flex-wrap justify-end">
-                  {getStatusBadge(booking.status)}
-                  {getPaymentBadge(booking.payment_status)}
-                  {booking.fulfilled_by_admin && (
-                    <span className="px-2 py-0.5 text-xs rounded-full bg-purple-500/20 text-purple-300">Admin</span>
-                  )}
-
-                  {canSendQuote && (
-                    <Button
-                      size="sm"
-                      className="bg-[#D4AF37] hover:bg-[#F0C74A] text-[#0A0A0A]"
-                      onClick={() => sendQuote(booking.id)}
-                      disabled={documentActionId === booking.id}
-                    >
-                      <CheckCircle size={16} className="mr-1" />Envoyer le devis
-                    </Button>
-                  )}
-
-                  {canValidateQuote && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="border-sky-500/50 text-sky-300 hover:bg-sky-500/10"
-                      onClick={() => validateQuote(booking.id)}
-                      disabled={documentActionId === booking.id}
-                    >
-                      <CheckCircle size={16} className="mr-1" />Valider le devis
-                    </Button>
-                  )}
-
-                  {canSelfAssign && (
-                    <Button size="sm" variant="outline" className="border-purple-500/50 text-purple-300 hover:bg-purple-500/10" onClick={() => openAssignSelfDialog(booking)}>
-                      <CheckCircle size={16} className="mr-1" />S'affecter (admin)
-                    </Button>
-                  )}
-
-                  {booking.fulfilled_by_admin && statusEquals(booking.status, 'ASSIGNED') && (
-                    <Button
-                      size="sm"
-                      className="bg-emerald-600 hover:bg-emerald-700 text-white"
-                      onClick={() => updateAdminTripStatus(booking.id, 'IN_PROGRESS')}
-                      disabled={statusUpdatingId === booking.id}
-                    >
-                      Démarrer la course
-                    </Button>
-                  )}
-
-                  {booking.fulfilled_by_admin && statusEquals(booking.status, 'IN_PROGRESS') && (
-                    <Button
-                      size="sm"
-                      className="bg-[#D4AF37] hover:bg-[#F0C74A] text-[#0A0A0A]"
-                      onClick={() => updateAdminTripStatus(booking.id, 'COMPLETED')}
-                      disabled={statusUpdatingId === booking.id}
-                    >
-                      Clôturer la course
-                    </Button>
-                  )}
-
-                  {(canSelfAssign || canReplaceDriver(booking)) && (
-                    <Button size="sm" className="bg-[#D4AF37] hover:bg-[#F0C74A] text-[#0A0A0A]" onClick={() => openAssignDialog(booking)} data-testid={`assign-btn-${booking.id}`}>
-                      <CarSimple size={16} className="mr-1" />{canReplaceDriver(booking) ? 'Remplacer le chauffeur' : 'Assigner à un chauffeur'}
-                    </Button>
-                  )}
-
-                  {booking.status === 'cancellation_requested' && (
-                    <>
-                      <Button size="sm" className="bg-green-600 hover:bg-green-700" onClick={() => openCancellationDialog(booking, 'approve')}>
-                        Approuver annulation
-                      </Button>
-                      <Button size="sm" variant="outline" className="border-red-500/50 text-red-400 hover:bg-red-500/10" onClick={() => openCancellationDialog(booking, 'reject')}>
-                        Refuser
-                      </Button>
-                    </>
-                  )}
-
-                  {(statusEquals(booking.status, 'DRAFT') || statusEquals(booking.status, 'QUOTE_SENT') || statusEquals(booking.status, 'QUOTE_ACCEPTED') || statusEquals(booking.status, 'ORDER_ISSUED') || statusEquals(booking.status, 'ASSIGNED')) && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="border-red-500/50 text-red-400 hover:bg-red-500/10"
-                      onClick={() => openAdminCancelDialog(booking)}
-                    >
-                      Annuler la course
-                    </Button>
-                  )}
-                </div>
-              </div>
-
-              {paymentPending && statusEquals(booking.status, 'DRAFT') && (
-                <p className="mb-4 rounded-lg border border-yellow-500/20 bg-yellow-500/10 px-3 py-2 text-xs text-yellow-200">
-                  Paiement Stripe en attente de confirmation : cette réservation reste visible pour diagnostic mais ne peut pas encore être affectée.
-                </p>
-              )}
-              {isBankTransferPending && isPostAssignmentStatus && (
-                <p className="mb-4 rounded-lg border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
-                  Course affectée avec virement bancaire : paiement toujours en attente.
-                </p>
-              )}
-
-              <div className="grid md:grid-cols-2 gap-4">
-                <div className="flex items-start gap-3">
-                  <MapPin size={20} className="text-green-400 mt-1" />
-                  <div>
-                    <p className="text-xs text-[#A1A1AA]">Depart</p>
-                    <p className="text-sm">{booking.pickup_address}</p>
-                  </div>
-                </div>
-                <div className="flex items-start gap-3">
-                  <MapPin size={20} className="text-red-400 mt-1" />
-                  <div>
-                    <p className="text-xs text-[#A1A1AA]">Arrivee</p>
-                    <p className="text-sm">{booking.dropoff_address}</p>
-                  </div>
-                </div>
-              </div>
-
-              {(booking.vehicle_category_name || bookingDriverName || booking.cancellation_reason || booking.refund_amount != null || booking.disposition_hours != null || booking.fulfilled_by_admin || booking.distance_km != null || booking.paid_amount != null || booking.remaining_amount != null || booking.passenger_count != null || booking.baby_seat_count != null) && (
-                <div className="mt-4 pt-4 border-t border-white/10 space-y-1 text-sm">
-                  {booking.passenger_count != null && (
-                    <p className="text-[#A1A1AA]">👥 Passagers : <span className="text-white">{booking.passenger_count}</span></p>
-                  )}
-                  {booking.baby_seat_count != null && (
-                    <p className="text-[#A1A1AA]">👶 Sièges bébé : <span className="text-white">{booking.baby_seat_count}</span></p>
-                  )}
-                  {booking.adult_count != null && <p className="text-[#A1A1AA]">Adultes : {booking.adult_count} · Enfants : {booking.child_count} · Bébés : {booking.infant_count} · Rehausseurs : {booking.booster_seat_count}</p>}
-                  {booking.distance_km != null && !isNaN(Number(booking.distance_km)) && (
-                    <p className="text-[#A1A1AA]">📍 Distance : <span className="text-white font-medium">{Number(booking.distance_km).toFixed(1)} km</span>
-                      {booking.estimated_price != null && !isNaN(Number(booking.estimated_price)) && (
-                        <span className="ml-3">💶 Prix estimé : <span className="text-[#D4AF37] font-medium">{Number(booking.estimated_price).toFixed(2)} €</span></span>
-                      )}
-                    </p>
-                  )}
-                  {booking.vehicle_category_name && (
-                    <p className="text-[#A1A1AA]">🚘 Gamme: <span className="text-white">{getCategoryDisplayName(booking.vehicle_category_name)}</span></p>
-                  )}
-                  {booking.disposition_hours != null && (
-                    <p className="text-[#A1A1AA]">⏱ Mise à disposition: <span className="text-white">{booking.disposition_hours}h</span></p>
-                  )}
-                  <p className="text-[#A1A1AA]">💳 Mode de paiement: <span className="text-white">{formatPaymentMethodLabel(booking.payment_method)}</span></p>
-                  {(paymentPartiallyReceived || paidAmount > 0 || remainingAmount > 0) && (
-                    <div className="rounded-md border border-amber-500/20 bg-amber-500/10 px-3 py-2 space-y-1">
-                      {(paymentPartiallyReceived || paidAmount > 0) && (
-                        <p className="text-amber-100">Reçu client: <span className="font-medium">{formatAmount(paidAmount)}</span></p>
-                      )}
-                      {remainingAmount > 0 && (
-                        <p className="text-xs text-amber-200">Reste à payer: {formatAmount(remainingAmount)}</p>
-                      )}
-                    </div>
-                  )}
-                  {booking.transfer_type === 'disposition' && booking.estimated_price != null && (
-                    <p className="text-[#D4AF37]">Tarif horaire réservé: {Number(booking.estimated_price).toFixed(2)}€</p>
-                  )}
-                  {booking.fulfilled_by_admin && (
-                    <p className="text-purple-300">✓ Réalisée par admin — sans commission</p>
-                  )}
-                  {bookingDriverName && (
-                    <p>
-                      <CarSimple size={16} className="inline mr-2 text-[#D4AF37]" />
-                      Chauffeur: <span className="text-[#D4AF37]">{bookingDriverName}</span>
-                    </p>
-                  )}
-                  {booking.cancellation_reason && (
-                    <p className="text-orange-300">Motif annulation: {booking.cancellation_reason}</p>
-                  )}
-                  {(booking.refund_amount != null || booking.refund_status || booking.stripe_refund_id || booking.refunded_at) && (
-                    <div className="rounded-md border border-emerald-500/20 bg-emerald-500/10 px-3 py-2 space-y-1">
-                      {booking.refund_amount != null && (
-                        <p className="text-green-300">Remboursement: {Number(booking.refund_amount).toFixed(2)}€</p>
-                      )}
-                      {booking.refund_status && (
-                        <p className="text-xs text-emerald-200">Statut: {booking.refund_status}</p>
-                      )}
-                      {booking.stripe_refund_id && (
-                        <p className="text-xs text-emerald-200 break-all">Stripe refund ID: {booking.stripe_refund_id}</p>
-                      )}
-                      {booking.refunded_at && (
-                        <p className="text-xs text-emerald-200">Remboursée le: {new Date(booking.refunded_at).toLocaleString('fr-FR')}</p>
-                      )}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              <div className="flex gap-2 flex-wrap mt-4">
-                <Link
-                  to={`/${lang}/admin/bookings/${booking.id}`}
-                  className="inline-flex items-center text-xs px-3 py-1.5 rounded border border-[#D4AF37] text-[#D4AF37] hover:bg-[#D4AF37]/10 transition-colors"
-                >
-                  🔍 Voir détail
-                </Link>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="border-[#D4AF37] text-[#D4AF37] hover:bg-[#D4AF37]/10"
-                  onClick={() => openEditDialog(booking)}
-                >
-                  ✏️ Modifier
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="border-red-500/50 text-red-400 hover:bg-red-500/10"
-                  onClick={() => deleteBooking(booking)}
-                  disabled={deletingBookingId === booking.id}
-                >
-                  <Trash size={14} className="mr-1" />
-                  {deletingBookingId === booking.id ? 'Suppression…' : 'Supprimer la course'}
-                </Button>
-                {canDownloadQuote && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="border-sky-500/50 text-sky-300 hover:bg-sky-500/10"
-                    onClick={() => downloadInvoicePdf(API_URL, booking.id, 'quote')}
-                  >
-                    <DownloadSimple size={14} className="mr-1" />Devis client
-                  </Button>
-                )}
-                {(statusEquals(booking.status, 'ASSIGNED') || statusEquals(booking.status, 'ORDER_ISSUED')) && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="border-purple-500/50 text-purple-300 hover:bg-purple-500/10"
-                    onClick={() => downloadInvoicePdf(API_URL, booking.id, 'order')}
-                  >
-                    <DownloadSimple size={14} className="mr-1" />Bon de commande
-                  </Button>
-                )}
-                {(statusEquals(booking.status, 'COMPLETED') || statusEquals(booking.status, 'INVOICED') || statusEquals(booking.status, 'PAID')) && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="border-green-500/50 text-green-300 hover:bg-green-500/10"
-                    onClick={() => downloadInvoicePdf(API_URL, booking.id, 'invoice')}
-                  >
-                    <DownloadSimple size={14} className="mr-1" />Facture client
-                  </Button>
-                )}
-                {canRecordPayment && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="border-emerald-500/60 text-emerald-300 hover:bg-emerald-500/10"
-                    onClick={() => openPaymentDialog(booking)}
-                    data-testid={`payment-received-btn-${booking.id}`}
-                  >
-                    <CheckCircle size={14} className="mr-1" />Paiement reçu
-                  </Button>
-                )}
-              </div>
-
-              <WaitingTimer waiting={booking.waiting} />
-              <RouteChangeNotice change={booking.route_change} />
-              {booking.fulfilled_by_admin && <ArriveButton booking={booking} onChanged={() => fetchData(filter === 'awaiting_payment')} />}
-              <AdminOperationReviews booking={booking} onChanged={() => fetchData(filter === 'awaiting_payment')} />
-              <ChargeDraftEditor key={`${booking.id}-${booking.route_change?.review?.reviewed_at}-${booking.waiting?.review?.reviewed_at}`} bookingId={booking.id} />
-              <BookingComments bookingId={booking.id} />
-            </div>
-          );
-          })}
-        </div>
-      )}
+        <div className="py-12 text-center text-[#A1A1AA]">Chargement...</div>
+      ) : <AdminBookingsOverview
+        bookings={bookings}
+        initialCourseFilter={({
+          DRAFT: 'draft',
+          pending: 'draft',
+          QUOTE_SENT: 'quote',
+          QUOTE_ACCEPTED: 'confirmed',
+          ORDER_ISSUED: 'confirmed',
+          ASSIGNED: 'assigned',
+          assigned: 'assigned',
+          IN_PROGRESS: 'progress',
+          COMPLETED: 'completed',
+          completed: 'completed',
+          received: 'confirmed',
+          paid: 'completed',
+          INVOICED: 'completed',
+          PAID: 'completed',
+          cancelled: 'cancelled',
+          cancellation_requested: 'cancelled',
+        })[filter] || 'all'}
+        initialPaymentFilter={filter === 'awaiting_payment' ? 'awaiting' : filter === 'PAID' ? 'paid' : 'all'}
+        onRefresh={() => fetchData(true)}
+        onEdit={openEditDialog}
+        onCancel={openAdminCancelDialog}
+        onSendQuote={sendQuote}
+        onStatusChange={updateCourseStatus}
+        onCancellationDecision={openCancellationDialog}
+        onValidateQuote={validateQuote}
+        onDownloadDocument={(bookingId, type) => downloadInvoicePdf(API_URL, bookingId, type)}
+        onAssign={openAssignDialog}
+        onAssignSelf={openAssignSelfDialog}
+        onPayment={openPaymentDialog}
+        onDelete={deleteBooking}
+      />}
 
       <Dialog open={createDialogOpen} onOpenChange={handleCreateDialogOpenChange}>
         <DialogContent className="bg-[#141414] border-white/10 max-w-xl max-h-[85vh] overflow-y-auto">
@@ -1467,7 +1153,7 @@ const AdminBookings = () => {
               <p className="text-sm text-[#A1A1AA] mb-2">Prix estimé (€)</p>
               <Input type="number" min="0" step="0.01" value={editForm.estimated_price || ''} onChange={(e) => setEditForm({ ...editForm, estimated_price: e.target.value })} className="bg-[#1E1E1E] border-white/10" />
             </div>
-            <div>
+            {EDITABLE_PAYMENT_STATUSES.has(String(editingBooking?.payment_status || 'pending')) ? <div>
               <p className="text-sm text-[#A1A1AA] mb-2">Mode de paiement</p>
               <Select value={editForm.payment_method || 'unspecified'} onValueChange={(value) => setEditForm({ ...editForm, payment_method: value === 'unspecified' ? '' : value })}>
                 <SelectTrigger className="bg-[#1E1E1E] border-white/10">
@@ -1480,8 +1166,8 @@ const AdminBookings = () => {
                   ))}
                 </SelectContent>
               </Select>
-            </div>
-            <div>
+            </div> : null}
+            {EDITABLE_PAYMENT_STATUSES.has(String(editingBooking?.payment_status || 'pending')) ? <div>
               <p className="text-sm text-[#A1A1AA] mb-2">Statut de paiement</p>
               <Select value={editForm.payment_status || 'pending'} onValueChange={(value) => setEditForm({ ...editForm, payment_status: value })}>
                 <SelectTrigger className="bg-[#1E1E1E] border-white/10">
@@ -1493,7 +1179,11 @@ const AdminBookings = () => {
                   ))}
                 </SelectContent>
               </Select>
-            </div>
+            </div> : (
+              <p className="rounded-lg border border-emerald-500/20 bg-emerald-500/10 p-3 text-sm text-emerald-200">
+                Le statut de paiement actuel est conservé et ne peut pas être remplacé ici.
+              </p>
+            )}
             {error && <p className="text-sm text-red-400">{error}</p>}
             <Button onClick={handleEditSubmit} disabled={editSubmitting || !editMap.valid} className="w-full bg-[#D4AF37] hover:bg-[#F0C74A] text-[#0A0A0A]">
               {editSubmitting ? 'Enregistrement...' : 'Enregistrer les modifications'}
