@@ -4,6 +4,7 @@ import axios from 'axios';
 import PassengerSummary from '@/components/PassengerSummary';
 import { ArriveButton, WaitingTimer, RouteChangeNotice } from '@/components/BookingOperations';
 import BookingComments from '@/components/BookingComments';
+import BillingAccountPanel from '@/components/BillingAccountPanel';
 import { useAuth } from '@/contexts/AuthContext';
 import API_URL from '@/config';
 import { getCategoryDisplayName } from '@/utils/vehicleCategories';
@@ -296,6 +297,7 @@ const BookingDetail = () => {
           </div>
 
           {userRole !== 'admin' && <BookingComments bookingId={booking.id} />}
+          {userRole === 'client' && <BillingAccountPanel role="client" bookingId={booking.id} />}
         </div>
 
         {/* Sidebar */}
